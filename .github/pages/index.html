@@ -24,6 +24,7 @@
       <span>Xeil</span>
     </a>
     <nav aria-label="Primary navigation">
+      <a href="#comparison">Compare</a>
       <a href="#features">Features</a>
       <a href="#privacy">Privacy</a>
       <a href="#install">Install</a>
@@ -117,6 +118,59 @@
       <p>
         The downloadable build has no analytics, no accounts, no telemetry,
         and no document uploads. Xeil reads and annotates PDFs locally.
+      </p>
+    </section>
+
+    <section class="comparison-section" id="comparison">
+      <div class="comparison-heading">
+        <p class="eyebrow">Not all dark modes are equal</p>
+        <h2>Dark paper.<br>True-color evidence.</h2>
+        <p>
+          A naive filter inverts every pixel. Xeil identifies raster-image
+          regions and leaves them untouched while darkening the surrounding
+          page.
+        </p>
+      </div>
+
+      <div class="comparison-grid">
+        <figure class="comparison-card comparison-naive">
+          <div class="comparison-label">
+            <span class="status-dot"></span>
+            Naive whole-page inversion
+          </div>
+          <img
+            src="assets/naive-dark-mode.svg"
+            alt="Naive dark mode with unnaturally inverted photograph and chart colors"
+            width="1000"
+            height="640"
+            loading="lazy">
+          <figcaption>
+            <h3>The figure becomes a negative.</h3>
+            <p>Plots shift meaning, photos look alien, and visual evidence is harder to trust.</p>
+          </figcaption>
+        </figure>
+
+        <figure class="comparison-card comparison-aware">
+          <div class="comparison-label">
+            <span class="status-dot"></span>
+            Xeil image-aware dark mode
+          </div>
+          <img
+            src="assets/image-aware-dark-mode.svg"
+            alt="Xeil dark mode with natural photograph and chart colors preserved"
+            width="1000"
+            height="640"
+            loading="lazy">
+          <figcaption>
+            <h3>The page is dark. The data stays true.</h3>
+            <p>Text remains crisp and comfortable while images retain their intended colors.</p>
+          </figcaption>
+        </figure>
+      </div>
+
+      <p class="comparison-note">
+        <span>Same synthetic page and source artwork.</span>
+        Only the image treatment changes.
       </p>
     </section>
 

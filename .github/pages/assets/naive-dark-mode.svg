@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="640" viewBox="0 0 1000 640" role="img" aria-labelledby="title desc">
+  <title id="title">Naive PDF dark mode</title>
+  <desc id="desc">A dark PDF page where a photograph and chart have unnatural inverted colors.</desc>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#55b9f3"/>
+      <stop offset="1" stop-color="#d8f1ff"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#11151c"/>
+      <stop offset="1" stop-color="#080a0f"/>
+    </linearGradient>
+    <filter id="invert" color-interpolation-filters="sRGB">
+      <feComponentTransfer>
+        <feFuncR type="table" tableValues="1 0"/>
+        <feFuncG type="table" tableValues="1 0"/>
+        <feFuncB type="table" tableValues="1 0"/>
+      </feComponentTransfer>
+    </filter>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="20" stdDeviation="22" flood-color="#000" flood-opacity=".48"/>
+    </filter>
+  </defs>
+
+  <rect width="1000" height="640" fill="#07090d"/>
+  <rect x="34" y="24" width="932" height="592" rx="14" fill="url(#paper)" stroke="#303744" filter="url(#shadow)"/>
+  <text x="80" y="69" fill="#aeb5c0" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="700" letter-spacing="2">VISUAL COMPUTING REVIEW</text>
+  <text x="80" y="113" fill="#f5f7fa" font-family="Georgia, serif" font-size="34" font-weight="700">Color as evidence in technical documents</text>
+  <rect x="80" y="134" width="230" height="7" rx="3.5" fill="#4d5562"/>
+  <rect x="326" y="134" width="160" height="7" rx="3.5" fill="#4d5562"/>
+
+  <g fill="#dce0e6">
+    <rect x="80" y="180" width="354" height="9" rx="4.5"/>
+    <rect x="80" y="200" width="331" height="9" rx="4.5" opacity=".86"/>
+    <rect x="80" y="220" width="347" height="9" rx="4.5" opacity=".86"/>
+    <rect x="80" y="240" width="286" height="9" rx="4.5" opacity=".86"/>
+    <rect x="80" y="284" width="340" height="9" rx="4.5" opacity=".86"/>
+    <rect x="80" y="304" width="306" height="9" rx="4.5" opacity=".86"/>
+    <rect x="80" y="324" width="355" height="9" rx="4.5" opacity=".86"/>
+    <rect x="80" y="344" width="318" height="9" rx="4.5" opacity=".86"/>
+  </g>
+  <rect x="74" y="274" width="350" height="77" rx="5" fill="#f2cb58" opacity=".32"/>
+  <text x="80" y="385" fill="#9da5b2" font-family="Georgia, serif" font-size="15">Whole-page inversion changes the meaning of visual data.</text>
+  <rect x="80" y="404" width="348" height="2" fill="#f1777f"/>
+
+  <g transform="translate(478 170)" filter="url(#invert)">
+    <rect width="432" height="304" rx="9" fill="#eef1f6"/>
+    <clipPath id="photo-clip"><rect x="18" y="18" width="244" height="194" rx="5"/></clipPath>
+    <g clip-path="url(#photo-clip)">
+      <rect x="18" y="18" width="244" height="194" fill="url(#sky)"/>
+      <circle cx="222" cy="56" r="22" fill="#ffc94f"/>
+      <path d="M-5 190 L90 78 L155 153 L213 96 L290 190 Z" fill="#517db7"/>
+      <path d="M-8 194 L76 116 L128 180 L206 126 L292 194 Z" fill="#294c78"/>
+      <path d="M18 176 C80 148 137 207 198 169 C223 154 247 163 270 176 L270 220 L18 220 Z" fill="#3d8d65"/>
+      <path d="M18 188 C88 167 146 212 270 180 L270 220 L18 220 Z" fill="#245b48"/>
+    </g>
+    <rect x="278" y="18" width="136" height="194" rx="5" fill="#fff"/>
+    <text x="294" y="42" fill="#252a32" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="10" font-weight="700">ACCURACY</text>
+    <line x1="294" y1="178" x2="399" y2="178" stroke="#a5abb5"/>
+    <rect x="300" y="112" width="15" height="66" fill="#8873ea"/>
+    <rect x="323" y="82" width="15" height="96" fill="#75cdbf"/>
+    <rect x="346" y="57" width="15" height="121" fill="#f1b451"/>
+    <rect x="369" y="98" width="15" height="80" fill="#e36e88"/>
+    <path d="M299 91 C326 69 347 91 379 49" fill="none" stroke="#4773d8" stroke-width="4"/>
+    <rect x="18" y="230" width="396" height="10" rx="5" fill="#313743"/>
+    <rect x="18" y="251" width="348" height="8" rx="4" fill="#68707e"/>
+    <rect x="18" y="270" width="372" height="8" rx="4" fill="#68707e"/>
+  </g>
+
+  <rect x="478" y="170" width="432" height="304" rx="9" fill="none" stroke="#f27986" stroke-width="3" stroke-dasharray="9 7"/>
+  <g transform="translate(478 492)">
+    <circle cx="12" cy="12" r="12" fill="#f27986"/>
+    <path d="M8 8 L16 16 M16 8 L8 16" stroke="#15171d" stroke-width="2.5" stroke-linecap="round"/>
+    <text x="34" y="17" fill="#f39aa2" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="700">Figure colors are inverted with the page</text>
+  </g>
+
+  <text x="80" y="567" fill="#697280" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="12">PAGE 08</text>
+  <rect x="829" y="545" width="81" height="35" rx="17.5" fill="#2b303a"/>
+  <text x="850" y="568" fill="#c9ced6" font-family="ui-monospace, monospace" font-size="13">100%</text>
+</svg>
