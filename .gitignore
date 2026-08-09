@@ -1,0 +1,5 @@
+build/
+XeilApp/.build/
+XeilApp/.swiftpm/
+*.xeil.json
+.vendor-cache/
