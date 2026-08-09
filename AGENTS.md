@@ -31,7 +31,7 @@ for free from `PDFKit`.
 ## 2. Build / install / verify workflow
 
 ```
-cd /Users/moomou/dev/mono/xeil
+cd /path/to/mono/xeil
 ./build.sh           # → ./build/Xeil.app, also copies to /Applications/Xeil.app
                      # and runs lsregister -f
 XEIL_SKIP_INSTALL=1 ./build.sh  # CI/package-only build; leaves /Applications untouched
@@ -51,8 +51,8 @@ dropped under `Contents/Resources/`).
    (Note: the harness's bash safeguard refuses `kill` on an empty
    PID, so always `[ -n "$PID" ] && kill "$PID"` style or capture
    first.)
-3. Launch with a test PDF:
-   `open -a /Applications/Xeil.app /Users/moomou/Documents/paper/sys/replicated_wal_2024.pdf`
+3. Launch with a local test PDF:
+   `open -a /Applications/Xeil.app /path/to/test.pdf`
 
 ### Visual verification
 
@@ -314,6 +314,9 @@ embedded annotations via `PDFDocument.write(to:)`.
 the View-menu entry because the feature assumes a working `copilot` CLI.
 `XEIL_ENABLE_AI=1 ./build.sh` passes `-DXEIL_AI_GUIDE`; every AI source file
 and core integration point must remain inside `#if XEIL_AI_GUIDE`.
+Before the first analysis of each opened document, `AIGuideController` must
+obtain explicit consent that extracted PDF text will be sent through the
+external Copilot CLI. Consent is document-scoped and is never persisted.
 
 ⇧⌘D's sibling ⇧⌘A. A "professor for a high-schooler" reads the PDF via
 the `copilot` CLI and produces a guide: colored highlight overlay on the
@@ -380,11 +383,10 @@ prompt/quality contract changes (currently 3) so older guides re-analyze.
   --no-custom-instructions` via `/bin/zsh -lc SCRIPT xeil-aiguide PROMPT`
   (login shell resolves the asdf shim; the big prompt rides as a
   positional arg so the shell never reparses the document text).
-- **PATH must be augmented (`augmentedPATH`).** This user's asdf setup is NOT
-  in any zsh dotfile, so when the app is launched from Finder/Dock
-  (LaunchServices gives a minimal PATH) a login shell can't find `copilot` or
-  `node` → "copilot CLI not found". The probe AND the spawn set PATH to the
-  app env's PATH plus `~/.asdf/shims`, `~/.asdf/bin`,
+- **PATH must be augmented (`augmentedPATH`).** Finder/Dock launches inherit a
+  minimal PATH and may not source the shell configuration that locates
+  `copilot` or `node`. The probe AND the spawn set PATH to the app env's PATH
+  plus `~/.asdf/shims`, `~/.asdf/bin`,
   `~/.asdf/installs/nodejs/*/bin`, Homebrew, and `~/.local/bin` (dirs that
   exist). A terminal launch masks this bug because it inherits asdf on PATH.
 - **`--available-tools=''` (NO tools) is mandatory.** The old
@@ -515,47 +517,27 @@ for p in $PIDS; do [ -n "$p" ] && kill "$p"; done
 
 ## 6. Test PDFs
 
-Always verify changes against BOTH:
+Keep test documents outside the repository and refer to them through local
+environment variables rather than committing filenames or filesystem paths:
 
-- `/Users/moomou/Documents/paper/sys/replicated_wal_2024.pdf` —
-  text-heavy academic paper, one diagram, ACM "Artifacts Available"
-  badge (sanity-check that images stay color in dark mode).
-- `/Users/moomou/Documents/paper/ml/llm/neo_2026.pdf` — image-heavy,
-  43 pages, logos, photo grids, multi-colored chart panels. The
-  hardest case for dark mode image preservation.
+```bash
+export XEIL_TEXT_TEST_PDF=/path/to/text-heavy.pdf
+export XEIL_IMAGE_TEST_PDF=/path/to/image-heavy.pdf
+```
 
-If a feature touches dark mode or image regions, test both before
-declaring "fixed".
+Always verify both a text-heavy PDF and an image-heavy PDF. The image fixture
+should include photos, logos, and multi-colored charts. If a feature touches
+dark mode or image regions, test both before declaring it fixed.
 
 ---
 
-## 7. Icon generation pipeline
+## 7. Icon generation
 
-The app icon was generated via the `t2i` CLI on `local_moomoutu`
-(Z-Image-Turbo). Re-do the same recipe if redesigning:
-
-```bash
-ssh local_moomoutu 'bash -lc "cd /home/moomou/dev/mono/t2i && \
-  uv run t2i generate \"<prompt> ... on a completely flat solid \
-  uniform bright magenta background hex FF00FF filling every corner \
-  edge to edge, no gradient, no vignette, no text labels\" \
-  -a 1:1 --seed N -o /tmp/xeil-icon.png"'
-scp local_moomoutu:/tmp/xeil-icon.png /tmp/
-```
-
-Then Python with Pillow (install with `--break-system-packages` flag
-since macOS python3 is externally managed) does:
-
-1. Magenta chroma-key to measure the painted squircle's bounds.
-2. Cut a tight `n=5` superellipse with `scale=0.992×` to avoid
-   magenta fringe.
-3. Crop to tight bbox, re-paste centered on a 1024×1024 transparent
-   canvas with the squircle at **824/1024 = 80.5%** (Apple template).
-4. `sips -z` slice into a full `.iconset` (sizes 16, 32, 64, 128,
-   256, 512, 1024 + @2x variants), `iconutil -c icns`.
-
-Full pipeline lives in the git history — search for
-`xeil-icon-final.png` in commits around `bf7e2572`.
+`XeilApp/Resources/Xeil-icon-source.png` is the canonical 1024×1024 source.
+When redesigning, keep the painted squircle at roughly 80% of the canvas,
+preserve transparency, generate the standard 16–1024 px iconset with `sips`,
+and compile it with `iconutil -c icns`. Do not commit private generation
+hosts, account names, or local infrastructure paths.
 
 ---
 
@@ -579,5 +561,5 @@ Full pipeline lives in the git history — search for
   the trailer:
   `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>`
 - Push to `origin/master` directly — no PR workflow on this repo.
-- The mono repo root is `/Users/moomou/dev/mono`; the xeil project
-  lives under `xeil/`. Run `git` from the root.
+- The Xeil project lives under `xeil/` in the mono repository. Run `git`
+  from the repository root.

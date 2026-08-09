@@ -5,6 +5,10 @@ dark mode (text inverted, images preserved). Pure native, no embedded
 browser, no PDF.js — uses Apple's PDFKit so zoom/scroll/selection/search
 are GPU-composited and butter-smooth.
 
+[Website](https://moomou.github.io/xeil/) ·
+[Latest release](https://github.com/moomou/xeil/releases/latest) ·
+[Source](https://github.com/moomou/xeil)
+
 ## Status: v0.2
 
 - ✅ PDFKit-based viewer: native zoom, continuous scroll, link history,
@@ -43,21 +47,17 @@ depends on the `copilot` CLI and is opt-in at compile time:
 XEIL_ENABLE_AI=1 ./build.sh
 ```
 
+The default build performs no telemetry or document uploads. In an
+AI-enabled build, Xeil asks for per-document confirmation before sending
+extracted PDF text through the external Copilot CLI.
+
 ## Install (from a release download)
 
-Xeil is **ad-hoc signed only** — there's no Apple Developer ID, so macOS
-Gatekeeper will refuse to open the downloaded `.app` with "Apple cannot
-check it for malicious software." Two ways past it (one-time, per
-download):
-
-**One-liner:**
-```
-xattr -dr com.apple.quarantine /Applications/Xeil.app
-```
-
-**GUI:** right-click `Xeil.app` → **Open** → confirm. On macOS 15+ this
-moved to System Settings → Privacy & Security → **Open Anyway** after
-the first failed launch.
+Xeil releases are currently **ad-hoc signed and not notarized**. Verify the
+published SHA-256 checksum, move `Xeil.app` into Applications, then
+right-click it and choose **Open**. On macOS 15+, approval may appear under
+System Settings → Privacy & Security → **Open Anyway** after the first
+launch attempt.
 
 If you build from source with `./build.sh` instead, neither step is
 needed — the script ad-hoc signs the bundle and the local copy in

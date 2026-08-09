@@ -29,6 +29,7 @@ final class AIGuideController {
     private var guide: AIGuide?
     private var selections: [Int: PDFSelection] = [:]
     private var activeIndex = -1
+    private var consentedURL: URL?
 
     init(pdfView: PDFView,
          hostView: NSView,
@@ -49,6 +50,7 @@ final class AIGuideController {
 
     /// A different PDF was loaded — drop all AI state and hide the UI.
     func documentDidChange(url: URL?) {
+        if analyzedURL != url { consentedURL = nil }
         guard installed || isActive else {
             analyzedURL = url
             return
@@ -85,9 +87,30 @@ final class AIGuideController {
         }
         if let guide {
             apply(guide: guide, doc: doc, streaming: false)
-        } else {
+        } else if confirmExternalAnalysis() {
             runAnalysis(force: false)
+        } else {
+            deactivate()
         }
+    }
+
+    private func confirmExternalAnalysis() -> Bool {
+        guard consentedURL != analyzedURL else { return true }
+
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Send this PDF's text to Copilot?"
+        alert.informativeText = """
+        AI Guided Reading extracts text from this document and sends it through \
+        the external Copilot CLI for analysis. The default Xeil build never \
+        transmits document content.
+        """
+        alert.addButton(withTitle: "Send Extracted Text")
+        alert.addButton(withTitle: "Cancel")
+
+        guard alert.runModal() == .alertFirstButtonReturn else { return false }
+        consentedURL = analyzedURL
+        return true
     }
 
     private func deactivate() {
