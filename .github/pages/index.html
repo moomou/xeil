@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090b10">
+  <meta name="description" content="Xeil is a fast, local-first PDF reader for macOS with image-aware dark mode, durable annotations, and Vimium-style navigation.">
+  <meta property="og:title" content="Xeil - a keyboard-first PDF reader for macOS">
+  <meta property="og:description" content="Native PDFKit speed, image-aware dark mode, annotations, and Vimium-style navigation.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://moomou.github.io/xeil/">
+  <meta property="og:image" content="https://moomou.github.io/xeil/assets/xeil-icon.png">
+  <title>Xeil - Native PDF reading for macOS</title>
+  <link rel="icon" href="assets/xeil-icon.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="ambient ambient-one"></div>
+  <div class="ambient ambient-two"></div>
+
+  <header class="site-header">
+    <a class="brand" href="#top" aria-label="Xeil home">
+      <img src="assets/xeil-icon.png" alt="" width="42" height="42">
+      <span>Xeil</span>
+    </a>
+    <nav aria-label="Primary navigation">
+      <a href="#features">Features</a>
+      <a href="#privacy">Privacy</a>
+      <a href="#install">Install</a>
+      <a class="nav-source" href="https://github.com/moomou/xeil">GitHub</a>
+    </nav>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow"><span></span> Native macOS PDF reader</p>
+        <h1>Read PDFs.<br><em>Keep your flow.</em></h1>
+        <p class="hero-lede">
+          Image-aware dark mode, durable annotations, and keyboard navigation
+          built on Apple's native PDFKit. No browser engine. No account. No cloud.
+        </p>
+        <div class="hero-actions">
+          <a class="button button-primary" href="https://github.com/moomou/xeil/releases/latest">
+            Download latest release
+          </a>
+          <a class="button button-secondary" href="https://github.com/moomou/xeil">
+            View source
+          </a>
+        </div>
+        <div class="platform-line">
+          <span>macOS 13+</span>
+          <span>Apple Silicon</span>
+          <span>Native PDFKit</span>
+        </div>
+      </div>
+
+      <div class="product-stage" aria-label="Illustration of Xeil reading a PDF in dark mode">
+        <div class="app-window">
+          <div class="window-bar">
+            <div class="traffic"><i></i><i></i><i></i></div>
+            <span>research-paper.pdf</span>
+            <kbd>?</kbd>
+          </div>
+          <div class="reader">
+            <aside class="key-rail" aria-hidden="true">
+              <kbd>j</kbd><kbd>k</kbd><kbd>gg</kbd><kbd>G</kbd>
+            </aside>
+            <article class="paper">
+              <p class="paper-kicker">SYSTEMS &amp; METHODS</p>
+              <h2>A faster path through dense documents</h2>
+              <div class="authors"><span></span><span></span><span></span></div>
+              <div class="paper-columns">
+                <div>
+                  <h3>Abstract</h3>
+                  <p>
+                    Native rendering keeps every line crisp while a focused
+                    reading surface removes visual noise.
+                  </p>
+                  <p class="highlight">
+                    Annotations remain visible the moment you create them.
+                  </p>
+                  <p>
+                    Keyboard commands make long documents feel immediate.
+                  </p>
+                </div>
+                <div>
+                  <div class="figure">
+                    <span class="figure-label">Images keep their color</span>
+                    <div class="figure-bars">
+                      <i></i><i></i><i></i><i></i><i></i>
+                    </div>
+                    <div class="figure-line"></div>
+                  </div>
+                  <p>
+                    Smart inversion darkens text and paper while leaving
+                    photographs, plots, and diagrams untouched.
+                  </p>
+                  <p class="underline">Move through results without reaching for the mouse.</p>
+                </div>
+              </div>
+            </article>
+            <div class="tool-palette" aria-hidden="true">
+              <span class="active">&#9998;</span><span>U</span><span>S</span><span>N</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="privacy-strip" id="privacy">
+      <div class="privacy-mark" aria-hidden="true">&#10003;</div>
+      <div>
+        <p class="eyebrow">Local by default</p>
+        <h2>Your documents stay on your Mac.</h2>
+      </div>
+      <p>
+        The downloadable build has no analytics, no accounts, no telemetry,
+        and no document uploads. Xeil reads and annotates PDFs locally.
+      </p>
+    </section>
+
+    <section class="feature-section" id="features">
+      <div class="section-heading">
+        <p class="eyebrow">Built for reading, not browsing</p>
+        <h2>The essentials, made native.</h2>
+      </div>
+      <div class="feature-grid">
+        <article class="feature-card feature-dark">
+          <span class="feature-number">01</span>
+          <div class="feature-icon moon" aria-hidden="true"></div>
+          <h3>Dark mode that understands images</h3>
+          <p>
+            Text and page backgrounds invert cleanly. Photos, plots, logos,
+            and diagrams retain their original colors.
+          </p>
+        </article>
+        <article class="feature-card">
+          <span class="feature-number">02</span>
+          <div class="feature-icon marker" aria-hidden="true"></div>
+          <h3>Annotations that keep up</h3>
+          <p>
+            Highlight, underline, strike through, add notes, erase, undo,
+            and export with native PDF annotations.
+          </p>
+        </article>
+        <article class="feature-card">
+          <span class="feature-number">03</span>
+          <div class="feature-icon keys" aria-hidden="true"><kbd>j</kbd><kbd>k</kbd></div>
+          <h3>Vimium-style navigation</h3>
+          <p>
+            Scroll with <code>h j k l</code>, jump with <code>gg</code> and
+            <code>G</code>, search with <code>/</code>, and open links with hints.
+          </p>
+        </article>
+        <article class="feature-card">
+          <span class="feature-number">04</span>
+          <div class="feature-icon bolt" aria-hidden="true">&#9889;</div>
+          <h3>Native from first pixel to last</h3>
+          <p>
+            PDFKit provides crisp vector text, smooth zooming, native
+            selection, link history, and continuous scrolling.
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <section class="keyboard-section">
+      <div>
+        <p class="eyebrow">Keyboard-first</p>
+        <h2>Navigate at thought speed.</h2>
+        <p>
+          Familiar Vimium commands cover scrolling, pages, search, document
+          history, link hints, and multiple Xeil windows. Press <kbd>?</kbd>
+          inside Xeil for the complete reference.
+        </p>
+      </div>
+      <div class="shortcut-grid" aria-label="Selected keyboard shortcuts">
+        <div><kbd>j</kbd><span>scroll down</span></div>
+        <div><kbd>k</kbd><span>scroll up</span></div>
+        <div><kbd>d</kbd><span>half page down</span></div>
+        <div><kbd>u</kbd><span>half page up</span></div>
+        <div><kbd>gg</kbd><span>document top</span></div>
+        <div><kbd>G</kbd><span>document bottom</span></div>
+        <div><kbd>f</kbd><span>link hints</span></div>
+        <div><kbd>/</kbd><span>find in PDF</span></div>
+      </div>
+    </section>
+
+    <section class="install-section" id="install">
+      <div>
+        <p class="eyebrow">Available now</p>
+        <h2>Make PDFs feel lightweight again.</h2>
+        <p>
+          Download the latest ARM64 build for macOS 13 or newer. Every
+          release includes a SHA-256 checksum.
+        </p>
+      </div>
+      <div class="install-card">
+        <ol>
+          <li><span>1</span><p>Download and unzip the latest release.</p></li>
+          <li><span>2</span><p>Move <code>Xeil.app</code> into Applications.</p></li>
+          <li><span>3</span><p>Right-click Xeil and choose Open on first launch.</p></li>
+        </ol>
+        <a class="button button-primary" href="https://github.com/moomou/xeil/releases/latest">
+          Get Xeil
+        </a>
+        <small>
+          Releases are ad-hoc signed and not yet notarized. The default
+          download excludes the optional AI/Copilot integration.
+        </small>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <a class="brand" href="#top">
+      <img src="assets/xeil-icon.png" alt="" width="34" height="34">
+      <span>Xeil</span>
+    </a>
+    <p>Fast, focused PDF reading for macOS.</p>
+    <div>
+      <a href="https://github.com/moomou/xeil">Source</a>
+      <a href="https://github.com/moomou/xeil/releases">Releases</a>
+      <a href="https://github.com/moomou/xeil/issues">Issues</a>
+    </div>
+  </footer>
+</body>
+</html>

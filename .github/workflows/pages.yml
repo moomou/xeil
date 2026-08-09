@@ -1,0 +1,50 @@
+name: Deploy Xeil marketing site
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/pages/**"
+      - ".github/workflows/pages.yml"
+      - "XeilApp/Resources/Xeil-icon-source.png"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Xeil
+        uses: actions/checkout@v4
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - name: Prepare static site
+        run: |
+          mkdir -p _site/assets
+          cp -R .github/pages/. _site/
+          cp XeilApp/Resources/Xeil-icon-source.png _site/assets/xeil-icon.png
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
