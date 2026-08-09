@@ -35,6 +35,8 @@ cd /Users/moomou/dev/mono/xeil
 ./build.sh           # → ./build/Xeil.app, also copies to /Applications/Xeil.app
                      # and runs lsregister -f
 XEIL_SKIP_INSTALL=1 ./build.sh  # CI/package-only build; leaves /Applications untouched
+XEIL_ENABLE_AI=1 ./build.sh     # opt-in AI Guided Reading + copilot integration
+XEIL_VERSION=0.2.1 ./build.sh   # override the app-bundle version for a tagged release
 ```
 
 `build.sh` is intentionally Xcode-free — just `swift build -c release`
@@ -307,6 +309,11 @@ central store on first load. Load + replay on
 embedded annotations via `PDFDocument.write(to:)`.
 
 ### 4.7 AI Guided Reading (`AIGuide*.swift`)
+
+**Compile-time optional.** Default builds exclude all `AIGuide*` code and
+the View-menu entry because the feature assumes a working `copilot` CLI.
+`XEIL_ENABLE_AI=1 ./build.sh` passes `-DXEIL_AI_GUIDE`; every AI source file
+and core integration point must remain inside `#if XEIL_AI_GUIDE`.
 
 ⇧⌘D's sibling ⇧⌘A. A "professor for a high-schooler" reads the PDF via
 the `copilot` CLI and produces a guide: colored highlight overlay on the

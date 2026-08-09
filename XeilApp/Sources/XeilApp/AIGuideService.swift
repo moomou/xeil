@@ -1,3 +1,4 @@
+#if XEIL_AI_GUIDE
 import Foundation
 import PDFKit
 import Darwin
@@ -731,3 +732,4 @@ final class AIGuideService {
         return nil
     }
 }
+#endif

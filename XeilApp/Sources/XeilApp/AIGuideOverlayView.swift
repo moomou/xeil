@@ -1,3 +1,4 @@
+#if XEIL_AI_GUIDE
 import AppKit
 import PDFKit
 
@@ -17,7 +18,6 @@ final class AIGuideOverlayView: NSView {
         let rects: [CGRect]           // page space
         let importance: AIGuide.Importance
     }
-
     weak var pdfView: PDFView?
     var isDark: () -> Bool = { false }
     var onClickPoint: ((Int) -> Void)?
@@ -145,3 +145,4 @@ final class AIGuideOverlayView: NSView {
         return nil
     }
 }
+#endif

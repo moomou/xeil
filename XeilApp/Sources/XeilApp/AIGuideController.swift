@@ -1,3 +1,4 @@
+#if XEIL_AI_GUIDE
 import AppKit
 import PDFKit
 
@@ -38,7 +39,6 @@ final class AIGuideController {
         self.reserveRightInset = reserveRightInset
         self.isDarkMode = isDarkMode
     }
-
     deinit { NotificationCenter.default.removeObserver(self) }
 
     // MARK: Core-facing API
@@ -234,3 +234,4 @@ final class AIGuideController {
         panel.setActivePoint(idx)
     }
 }
+#endif

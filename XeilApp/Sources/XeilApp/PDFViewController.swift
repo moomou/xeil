@@ -75,7 +75,9 @@ final class PDFViewController: NSViewController {
     private var rightRailReserved = false
     /// AI Guided Reading feature. Created lazily on first use so it adds zero
     /// cost (and zero surface area) until the user opts in. See AIGuide*.swift.
+#if XEIL_AI_GUIDE
     private var aiGuide: AIGuideController?
+#endif
 
     private func toolbarKey(for tool: AnnotationToolKind?) -> String? {
         switch tool {
@@ -96,7 +98,9 @@ final class PDFViewController: NSViewController {
             XeilPDFPage.invalidateAll(in: pdfView.document)
             forcePDFRerender()
             annotationOverlay.refresh()
+#if XEIL_AI_GUIDE
             aiGuide?.appearanceDidChange()
+#endif
         }
     }
 
@@ -749,7 +753,9 @@ final class PDFViewController: NSViewController {
         annotationUndo.removeAllActions()
         clearFindState()
         loadOutline(for: doc)
+#if XEIL_AI_GUIDE
         aiGuide?.documentDidChange(url: url)
+#endif
         NotificationCenter.default.removeObserver(self, name: .PDFViewSelectionChanged, object: nil)
         NotificationCenter.default.removeObserver(self, name: .PDFViewPageChanged, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(pdfSelectionChanged(_:)),
@@ -773,6 +779,7 @@ final class PDFViewController: NSViewController {
 
     func toggleDark() { darkMode.toggle() }
 
+#if XEIL_AI_GUIDE
     // MARK: - AI Guided Reading (decoupled feature; see AIGuide*.swift)
 
     /// Toggle the AI Guided Reading mode. The `AIGuideController` owns all of
@@ -807,6 +814,7 @@ final class PDFViewController: NSViewController {
             view.layoutSubtreeIfNeeded()
         }
     }
+#endif
 
     // MARK: - Outline (TOC) sidebar
 

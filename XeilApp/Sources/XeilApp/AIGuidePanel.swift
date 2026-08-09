@@ -1,3 +1,4 @@
+#if XEIL_AI_GUIDE
 import AppKit
 
 // MARK: - AI Guided Reading — side panel
@@ -38,7 +39,6 @@ final class AIGuidePanel: NSView {
         translatesAutoresizingMaskIntoConstraints = false
         build()
     }
-
     required init?(coder: NSCoder) { fatalError() }
 
     // MARK: Build
@@ -484,3 +484,4 @@ final class AIGuideCardView: NSView {
         addCursorRect(bounds, cursor: .pointingHand)
     }
 }
+#endif

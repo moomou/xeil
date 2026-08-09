@@ -184,8 +184,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         viewMenu.addItem(item("Toggle Annotation Toolbar", #selector(toggleAnnotationToolbar), "t"))
         viewMenu.addItem(item("Toggle Dark Mode", #selector(toggleDark), "D",
                               modifiers: [.command, .shift]))
+#if XEIL_AI_GUIDE
         viewMenu.addItem(item("AI Guided Reading", #selector(toggleAIGuide), "A",
                               modifiers: [.command, .shift]))
+#endif
         viewMenu.addItem(NSMenuItem.separator())
         viewMenu.addItem(item("Back", #selector(navBack), "["))
         viewMenu.addItem(item("Forward", #selector(navForward), "]"))
@@ -219,7 +221,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc func addStickyNote() { activeController?.addStickyNote() }
     @objc func removeHighlightsOnPage() { activeController?.removeHighlightsOnPage() }
     @objc func toggleDark() { activeController?.toggleDark() }
+#if XEIL_AI_GUIDE
     @objc func toggleAIGuide() { activeController?.toggleAIGuide() }
+#endif
     @objc func toggleAnnotationToolbar() { activeController?.toggleAnnotationToolbar() }
     @objc func toolbarHighlight() { activeController?.toolbarHighlight() }
     @objc func toolbarUnderline() { activeController?.toolbarUnderline() }

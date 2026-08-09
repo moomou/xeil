@@ -1,3 +1,4 @@
+#if XEIL_AI_GUIDE
 import Foundation
 import CryptoKit
 
@@ -26,7 +27,6 @@ struct AIGuide: Codable, Equatable {
         /// Plain-language explanation aimed at a ~15-year-old.
         let explanation: String
     }
-
     enum Importance: String {
         case key, important, note
         init(raw: String) {
@@ -88,3 +88,4 @@ enum AIGuideCache {
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 }
+#endif

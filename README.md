@@ -36,6 +36,13 @@ open -a build/Xeil.app some.pdf
 Requires macOS 13+ and the Swift CLI toolchain (`xcode-select --install`
 if `swift --version` fails). No Xcode needed.
 
+The default build contains only the core PDF reader. AI Guided Reading
+depends on the `copilot` CLI and is opt-in at compile time:
+
+```
+XEIL_ENABLE_AI=1 ./build.sh
+```
+
 ## Install (from a release download)
 
 Xeil is **ad-hoc signed only** — there's no Apple Developer ID, so macOS

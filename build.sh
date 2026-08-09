@@ -5,13 +5,20 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 APP_NAME="Xeil"
+APP_VERSION="${XEIL_VERSION:-0.2.1}"
 PKG_DIR="$ROOT/XeilApp"
 OUT_DIR="$ROOT/build"
 APP_DIR="$OUT_DIR/$APP_NAME.app"
 
-echo "==> swift build (release)"
 cd "$PKG_DIR"
-swift build -c release
+SWIFT_BUILD_ARGS=(-c release)
+if [ "${XEIL_ENABLE_AI:-0}" = "1" ]; then
+    echo "==> swift build (release, AI Guided Reading enabled)"
+    SWIFT_BUILD_ARGS+=(-Xswiftc -DXEIL_AI_GUIDE)
+else
+    echo "==> swift build (release, core reader)"
+fi
+swift build "${SWIFT_BUILD_ARGS[@]}"
 
 BIN="$PKG_DIR/.build/release/XeilApp"
 if [ ! -x "$BIN" ]; then
@@ -43,8 +50,8 @@ cat > "$APP_DIR/Contents/Info.plist" <<EOF
     <key>CFBundleIconFile</key><string>Xeil</string>
     <key>CFBundleIconName</key><string>Xeil</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleVersion</key><string>0.2.0</string>
-    <key>CFBundleShortVersionString</key><string>0.2.0</string>
+    <key>CFBundleVersion</key><string>$APP_VERSION</string>
+    <key>CFBundleShortVersionString</key><string>$APP_VERSION</string>
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSPrincipalClass</key><string>NSApplication</string>
