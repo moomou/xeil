@@ -56,10 +56,12 @@ jobs:
           fi
 
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
 
       - name: Build Xeil
         env:
           XEIL_SKIP_INSTALL: "1"
+          XEIL_VERSION: ${{ steps.release.outputs.version }}
         run: ./build.sh
 
       - name: Package application
