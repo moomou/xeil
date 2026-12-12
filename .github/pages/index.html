@@ -3,30 +3,27 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#090b10">
-  <meta name="description" content="Xeil is a fast, local-first PDF reader for macOS with image-aware dark mode, durable annotations, and Vimium-style navigation.">
-  <meta property="og:title" content="Xeil - a keyboard-first PDF reader for macOS">
-  <meta property="og:description" content="Native PDFKit speed, image-aware dark mode, annotations, and Vimium-style navigation.">
+  <meta name="theme-color" content="#faf6ee">
+  <meta name="description" content="Xeil is a quiet, native PDF reader for macOS with image-aware dark mode, durable annotations, and Vimium-style navigation.">
+  <meta property="og:title" content="Xeil — Native PDF reading for macOS">
+  <meta property="og:description" content="Image-aware dark mode, live annotations, and keyboard-first navigation built on Apple's PDFKit.">
   <meta property="og:type" content="website">
-  <meta property="og:url" content="https://moomou.github.io/xeil/">
-  <meta property="og:image" content="https://moomou.github.io/xeil/assets/xeil-icon.png">
-  <title>Xeil - Native PDF reading for macOS</title>
+  <meta property="og:url" content="https://paul.mou.dev/xeil/">
+  <meta property="og:image" content="https://paul.mou.dev/xeil/assets/xeil-icon.png">
+  <title>Xeil — Native PDF reading for macOS</title>
   <link rel="icon" href="assets/xeil-icon.png">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <div class="ambient ambient-one"></div>
-  <div class="ambient ambient-two"></div>
-
   <header class="site-header">
     <a class="brand" href="#top" aria-label="Xeil home">
-      <img src="assets/xeil-icon.png" alt="" width="42" height="42">
+      <img src="assets/xeil-icon.png" alt="" width="36" height="36">
       <span>Xeil</span>
     </a>
     <nav aria-label="Primary navigation">
-      <a href="#comparison">Compare</a>
+      <a href="#comparison">Dark Mode</a>
       <a href="#features">Features</a>
-      <a href="#privacy">Privacy</a>
+      <a href="#keyboard">Keyboard</a>
       <a href="#install">Install</a>
       <a class="nav-source" href="https://github.com/moomou/xeil">GitHub</a>
     </nav>
@@ -35,107 +32,124 @@
   <main id="top">
     <section class="hero">
       <div class="hero-copy">
-        <p class="eyebrow"><span></span> Native macOS PDF reader</p>
-        <h1>Read PDFs.<br><em>Keep your flow.</em></h1>
+        <p class="eyebrow">Native macOS PDF reader</p>
+        <h1>Read in the dark.<br><em>Keep every color true.</em></h1>
         <p class="hero-lede">
-          Image-aware dark mode, durable annotations, and keyboard navigation
-          built on Apple's native PDFKit. No browser engine. No account. No cloud.
+          Image-aware dark mode, live annotations, and Vimium-style navigation
+          built directly on Apple's PDFKit. No browser engine. No account. No cloud.
         </p>
         <div class="hero-actions">
           <a class="button button-primary" href="https://github.com/moomou/xeil/releases/latest">
-            Download latest release
+            Download for macOS
           </a>
           <a class="button button-secondary" href="https://github.com/moomou/xeil">
             View source
           </a>
         </div>
-        <div class="platform-line">
+        <p class="platform-line">
           <span>macOS 13+</span>
           <span>Apple Silicon</span>
-          <span>Native PDFKit</span>
-        </div>
+          <span>Local-first</span>
+        </p>
       </div>
 
-      <div class="product-stage" aria-label="Illustration of Xeil reading a PDF in dark mode">
-        <div class="app-window">
+      <div class="product-stage" aria-label="Interactive preview of Xeil reading a PDF">
+        <div class="app-window" id="preview-window" data-theme="dark">
           <div class="window-bar">
-            <div class="traffic"><i></i><i></i><i></i></div>
-            <span>research-paper.pdf</span>
-            <kbd>?</kbd>
+            <div class="traffic" aria-hidden="true"><i></i><i></i><i></i></div>
+            <span class="window-title">research-paper.pdf</span>
+            <button
+              class="mode-toggle"
+              id="mode-toggle"
+              type="button"
+              aria-pressed="true"
+              title="Toggle smart dark mode preview (⌘⇧D)">
+              <span class="mode-dot" aria-hidden="true"></span>
+              <span id="mode-label">Dark Veil</span>
+              <kbd>⌘⇧D</kbd>
+            </button>
           </div>
+
           <div class="reader">
             <aside class="key-rail" aria-hidden="true">
               <kbd>j</kbd><kbd>k</kbd><kbd>gg</kbd><kbd>G</kbd>
             </aside>
+
             <article class="paper">
               <p class="paper-kicker">SYSTEMS &amp; METHODS</p>
-              <h2>A faster path through dense documents</h2>
-              <div class="authors"><span></span><span></span><span></span></div>
+              <h2>A calmer path through dense documents</h2>
+              <div class="authors" aria-hidden="true"><span></span><span></span><span></span></div>
               <div class="paper-columns">
                 <div>
                   <h3>Abstract</h3>
                   <p>
-                    Native rendering keeps every line crisp while a focused
-                    reading surface removes visual noise.
+                    Vector rendering keeps every glyph razor-sharp at any zoom
+                    while a quiet reading surface removes visual clutter.
                   </p>
                   <p class="highlight">
-                    Annotations remain visible the moment you create them.
+                    Highlights glow cleanly over dark paper the instant you
+                    release your selection.
                   </p>
                   <p>
-                    Keyboard commands make long documents feel immediate.
+                    Keyboard commands keep long technical papers effortless.
                   </p>
                 </div>
                 <div>
                   <div class="figure">
-                    <span class="figure-label">Images keep their color</span>
-                    <div class="figure-bars">
+                    <span class="figure-label">Images keep true color</span>
+                    <div class="figure-bars" aria-hidden="true">
                       <i></i><i></i><i></i><i></i><i></i>
                     </div>
-                    <div class="figure-line"></div>
+                    <div class="figure-line" aria-hidden="true"></div>
                   </div>
                   <p>
-                    Smart inversion darkens text and paper while leaving
-                    photographs, plots, and diagrams untouched.
+                    Smart inversion darkens text and paper while photographs,
+                    plots, and diagrams stay completely untouched.
                   </p>
-                  <p class="underline">Move through results without reaching for the mouse.</p>
+                  <p class="underline">Jump across matches without lifting your hands.</p>
                 </div>
               </div>
             </article>
+
+            <div class="outline-rail" aria-hidden="true">
+              <i class="active"></i><i></i><i></i><i></i><i></i>
+            </div>
+
             <div class="tool-palette" aria-hidden="true">
-              <span class="active">&#9998;</span><span>U</span><span>S</span><span>N</span>
+              <span class="active">H</span><span>U</span><span>S</span><span>N</span>
             </div>
           </div>
         </div>
       </div>
     </section>
 
-    <section class="privacy-strip" id="privacy">
-      <div class="privacy-mark" aria-hidden="true">&#10003;</div>
-      <div>
+    <section class="privacy-strip" id="privacy" aria-label="Privacy guarantee">
+      <div class="privacy-heading">
         <p class="eyebrow">Local by default</p>
-        <h2>Your documents stay on your Mac.</h2>
+        <h2>Your documents never leave your Mac.</h2>
       </div>
       <p>
-        The downloadable build has no analytics, no accounts, no telemetry,
-        and no document uploads. Xeil reads and annotates PDFs locally.
+        The default Xeil release performs no telemetry, requires no account,
+        and never uploads document text. Annotations live in a single local
+        JSON store keyed by file hash, surviving renames and moves.
       </p>
     </section>
 
     <section class="comparison-section" id="comparison">
-      <div class="comparison-heading">
-        <p class="eyebrow">Not all dark modes are equal</p>
-        <h2>Dark paper.<br>True-color evidence.</h2>
+      <div class="section-heading centered">
+        <p class="eyebrow">Image-aware dark mode</p>
+        <h2>Dark paper.<br><em>True-color evidence.</em></h2>
         <p>
-          A naive filter inverts every pixel. Xeil identifies raster-image
-          regions and leaves them untouched while darkening the surrounding
-          page.
+          Naive filters invert every pixel, turning photographs and charts into
+          unreadable negatives. Xeil scans each PDF's content stream, tracks
+          clipping paths and Form bounds, and leaves raster figures untouched.
         </p>
       </div>
 
       <div class="comparison-grid">
         <figure class="comparison-card comparison-naive">
           <div class="comparison-label">
-            <span class="status-dot"></span>
+            <span class="status-dot" aria-hidden="true"></span>
             Naive whole-page inversion
           </div>
           <img
@@ -145,14 +159,14 @@
             height="640"
             loading="lazy">
           <figcaption>
-            <h3>The figure becomes a negative.</h3>
-            <p>Plots shift meaning, photos look alien, and visual evidence is harder to trust.</p>
+            <h3>Figures become negatives.</h3>
+            <p>Color-coded plots shift meaning, photos look inverted, and evidence becomes harder to read.</p>
           </figcaption>
         </figure>
 
         <figure class="comparison-card comparison-aware">
           <div class="comparison-label">
-            <span class="status-dot"></span>
+            <span class="status-dot" aria-hidden="true"></span>
             Xeil image-aware dark mode
           </div>
           <img
@@ -162,92 +176,116 @@
             height="640"
             loading="lazy">
           <figcaption>
-            <h3>The page is dark. The data stays true.</h3>
-            <p>Text remains crisp and comfortable while images retain their intended colors.</p>
+            <h3>The page rests. The data stays true.</h3>
+            <p>Text and paper invert cleanly in pure vector space while images keep their exact colors.</p>
           </figcaption>
         </figure>
       </div>
 
       <p class="comparison-note">
-        <span>Same synthetic page and source artwork.</span>
-        Only the image treatment changes.
+        Same synthetic page and source artwork — only the image treatment changes.
       </p>
     </section>
 
     <section class="feature-section" id="features">
       <div class="section-heading">
         <p class="eyebrow">Built for reading, not browsing</p>
-        <h2>The essentials, made native.</h2>
+        <h2>Quiet essentials, made native.</h2>
       </div>
+
       <div class="feature-grid">
-        <article class="feature-card feature-dark">
-          <span class="feature-number">01</span>
-          <div class="feature-icon moon" aria-hidden="true"></div>
+        <article class="feature-item">
+          <div class="feature-icon" aria-hidden="true">
+            <svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M19.5 17.5A7.5 7.5 0 0 1 10.5 8.5a7.5 7.5 0 1 0 9 9Z"/>
+              <circle cx="19" cy="8.5" r="2.2" fill="#f5a614" stroke="none"/>
+            </svg>
+          </div>
           <h3>Dark mode that understands images</h3>
           <p>
-            Text and page backgrounds invert cleanly. Photos, plots, logos,
-            and diagrams retain their original colors.
+            Crisp GPU vector inversion across normal, rotated, and cropped
+            pages. Clipped figures, repeated Form XObjects, and inline images
+            retain their exact original colors without white halos.
           </p>
         </article>
-        <article class="feature-card">
-          <span class="feature-number">02</span>
-          <div class="feature-icon marker" aria-hidden="true"></div>
-          <h3>Annotations that keep up</h3>
+
+        <article class="feature-item">
+          <div class="feature-icon" aria-hidden="true">
+            <svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="4" y="16" width="20" height="6" rx="2" fill="rgba(245, 166, 20, 0.28)" stroke="#d48806"/>
+              <path d="M6 10h16M6 14h10"/>
+            </svg>
+          </div>
+          <h3>Live Skim-style annotations</h3>
           <p>
-            Highlight, underline, strike through, add notes, erase, undo,
-            and export with native PDF annotations.
+            Sticky highlight, underline, strikethrough, sticky note, and
+            click-to-erase tools with full undo/redo, SHA-256 persistence,
+            and clean native PDF export.
           </p>
         </article>
-        <article class="feature-card">
-          <span class="feature-number">03</span>
-          <div class="feature-icon keys" aria-hidden="true"><kbd>j</kbd><kbd>k</kbd></div>
+
+        <article class="feature-item">
+          <div class="feature-icon" aria-hidden="true">
+            <svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="4" y="7" width="9" height="14" rx="2.5"/>
+              <rect x="15" y="7" width="9" height="14" rx="2.5"/>
+              <path d="M8.5 11.5v5M19.5 11.5v5"/>
+            </svg>
+          </div>
           <h3>Vimium-style navigation</h3>
           <p>
-            Scroll with <code>h j k l</code>, jump with <code>gg</code> and
-            <code>G</code>, search with <code>/</code>, and open links with hints.
+            Count-aware <code>h j k l</code> scrolling, <code>d / u</code>
+            half-pages, <code>gg / G</code> edges, <code>f</code> link hints,
+            and exact, regex, or fuzzy find with scrollbar match ticks.
           </p>
         </article>
-        <article class="feature-card">
-          <span class="feature-number">04</span>
-          <div class="feature-icon bolt" aria-hidden="true">&#9889;</div>
+
+        <article class="feature-item">
+          <div class="feature-icon" aria-hidden="true">
+            <svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M6 21V7a2 2 0 0 1 2-2h8l6 6v10a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2Z"/>
+              <path d="M16 5v6h6"/>
+            </svg>
+          </div>
           <h3>Native from first pixel to last</h3>
           <p>
-            PDFKit provides crisp vector text, smooth zooming, native
-            selection, link history, and continuous scrolling.
+            No Electron, no embedded browser, no PDF.js. Apple's PDFKit gives
+            instant launches, subpixel typography, smooth continuous scroll,
+            outline navigation, and native text selection.
           </p>
         </article>
       </div>
     </section>
 
-    <section class="keyboard-section">
-      <div>
+    <section class="keyboard-section" id="keyboard">
+      <div class="keyboard-copy">
         <p class="eyebrow">Keyboard-first</p>
-        <h2>Navigate at thought speed.</h2>
+        <h2>Move at reading speed.</h2>
         <p>
-          Familiar Vimium commands cover scrolling, pages, search, document
-          history, link hints, and multiple Xeil windows. Press <kbd>?</kbd>
-          inside Xeil for the complete reference.
+          Familiar Vimium bindings cover scrolling, page jumps, link history,
+          visible link hints, search, and multi-window switching. Press
+          <kbd>?</kbd> anytime inside Xeil for the full overlay reference.
         </p>
       </div>
       <div class="shortcut-grid" aria-label="Selected keyboard shortcuts">
-        <div><kbd>j</kbd><span>scroll down</span></div>
-        <div><kbd>k</kbd><span>scroll up</span></div>
-        <div><kbd>d</kbd><span>half page down</span></div>
-        <div><kbd>u</kbd><span>half page up</span></div>
-        <div><kbd>gg</kbd><span>document top</span></div>
-        <div><kbd>G</kbd><span>document bottom</span></div>
-        <div><kbd>f</kbd><span>link hints</span></div>
-        <div><kbd>/</kbd><span>find in PDF</span></div>
+        <div><kbd>j</kbd><kbd>k</kbd><span>Scroll down / up</span></div>
+        <div><kbd>d</kbd><kbd>u</kbd><span>Half-page down / up</span></div>
+        <div><kbd>gg</kbd><kbd>G</kbd><span>Document top / bottom</span></div>
+        <div><kbd>[[</kbd><kbd>]]</kbd><span>Previous / next page</span></div>
+        <div><kbd>f</kbd><span>Hint visible PDF links</span></div>
+        <div><kbd>/</kbd><span>Find (exact, regex, fuzzy)</span></div>
+        <div><kbd>H</kbd><kbd>L</kbd><span>Link history back / forward</span></div>
+        <div><kbd>⌘⇧D</kbd><span>Toggle smart dark mode</span></div>
       </div>
     </section>
 
     <section class="install-section" id="install">
-      <div>
-        <p class="eyebrow">Available now</p>
-        <h2>Make PDFs feel lightweight again.</h2>
+      <div class="install-copy">
+        <p class="eyebrow">Download</p>
+        <h2>Make dense PDFs feel effortless again.</h2>
         <p>
-          Download the latest ARM64 build for macOS 13 or newer. Every
-          release includes a SHA-256 checksum.
+          Free, open-source ARM64 build for macOS 13 or newer. Every release
+          publishes a verifiable SHA-256 checksum alongside the app archive.
         </p>
       </div>
       <div class="install-card">
@@ -257,11 +295,11 @@
           <li><span>3</span><p>Right-click Xeil and choose Open on first launch.</p></li>
         </ol>
         <a class="button button-primary" href="https://github.com/moomou/xeil/releases/latest">
-          Get Xeil
+          Download latest release
         </a>
         <small>
-          Releases are ad-hoc signed and not yet notarized. The default
-          download excludes the optional AI/Copilot integration.
+          Releases are ad-hoc signed and not yet notarized. The default download
+          contains only the local core reader with zero network features.
         </small>
       </div>
     </section>
@@ -269,15 +307,30 @@
 
   <footer>
     <a class="brand" href="#top">
-      <img src="assets/xeil-icon.png" alt="" width="34" height="34">
+      <img src="assets/xeil-icon.png" alt="" width="28" height="28">
       <span>Xeil</span>
     </a>
-    <p>Fast, focused PDF reading for macOS.</p>
-    <div>
+    <p>Quiet, native PDF reading for macOS.</p>
+    <div class="footer-links">
       <a href="https://github.com/moomou/xeil">Source</a>
       <a href="https://github.com/moomou/xeil/releases">Releases</a>
       <a href="https://github.com/moomou/xeil/issues">Issues</a>
     </div>
   </footer>
+
+  <script>
+    (function () {
+      var win = document.getElementById("preview-window");
+      var btn = document.getElementById("mode-toggle");
+      var label = document.getElementById("mode-label");
+      if (!win || !btn || !label) return;
+      btn.addEventListener("click", function () {
+        var dark = win.getAttribute("data-theme") !== "light";
+        win.setAttribute("data-theme", dark ? "light" : "dark");
+        btn.setAttribute("aria-pressed", dark ? "false" : "true");
+        label.textContent = dark ? "Light Paper" : "Dark Veil";
+      });
+    })();
+  </script>
 </body>
 </html>
