@@ -69,49 +69,54 @@ needed — the script ad-hoc signs the bundle and the local copy in
 xeil/
 ├── XeilApp/
 │   ├── Package.swift
-│   ├── Sources/XeilApp/
-│   │   ├── main.swift                  # NSApplication boot
-│   │   ├── AppDelegate.swift           # menu wiring, file open, doc types
-│   │   ├── PDFViewController.swift     # PDFView host + dark toggle wiring
-│   │   ├── XeilPDFPage.swift           # custom draw(): invert + image preserve
-│   │   ├── XeilPDFDocumentDelegate.swift  # tells PDFKit to use XeilPDFPage
-│   │   ├── PDFImageRegionScanner.swift # content-stream → image rects
-│   │   └── AnnotationStore.swift       # ~/.xeil/annotations/<sha256>.json store
-├── build.sh                            # → build/Xeil.app
+│   ├── Tests/XeilChecks/main.swift          # core + dark-mode verification checks
+│   └── Sources/XeilApp/
+│       ├── main.swift                       # NSApplication boot
+│       ├── AppDelegate.swift                # menu wiring, file open, doc types
+│       ├── PDFViewController.swift          # PDFView host, dark toggle, tools, find
+│       ├── XeilPDFPage.swift                # vector dark mode + CGPDFScanner image detection
+│       ├── XeilPDFDocumentDelegate.swift    # tells PDFKit to use XeilPDFPage
+│       ├── AnnotationMarkupOverlayView.swift# live dark-mode markup overlay
+│       ├── AnnotationToolbar.swift          # floating draggable tool palette
+│       ├── AnnotationStore.swift            # ~/.xeil/annotations/<sha256>.json store
+│       ├── FileHash.swift                   # streaming SHA-256 helper
+│       ├── FindBar.swift / FindScrollTicks.swift
+│       ├── OutlineNavSidebar.swift          # compact TOC sidebar
+│       └── VimMode*.swift / XeilWindow.swift / XeilPDFView.swift
+├── build.sh                                 # → build/Xeil.app
 └── README.md
 ```
 
 ### How "image-preserving dark mode" works
 
 `XeilPDFPage` subclasses `PDFPage` and overrides `draw(with:to:)`. When
-dark mode is on, instead of letting PDFKit rasterize the page normally,
-we:
+dark mode is on for a document, Xeil preserves full vector sharpness
+without rasterizing an intermediate bitmap:
 
-1. Render the page to an offscreen 8-bit sRGB CGContext sized to the
-   device-pixel resolution PDFView is asking for (gathered from the
-   destination CTM scale).
-2. Wrap the bitmap in a `CIImage` and apply a `CIColorMatrix`
-   inversion with α=0.86 — soft inversion (text → off-white ~218,
-   background → dark grey ~36), avoiding the harsh pure-black/pure-
-   white you'd get from `CIColorInvert`. Same constant veil arrived at
-   empirically.
-3. Draw the inverted bitmap back into the destination CGContext at
-   page-space coordinates.
-4. For each image rect from `PDFImageRegionScanner`, clip the context
-   and `drawPDFPage(cgPage)` again — the original image pixels paint
-   over the inverted version, untouched.
+1. Paint opaque white paper across the active display box (`transform(for: box)`)
+   so PDFs with transparent backgrounds invert cleanly to black.
+2. Call `super.draw(with: box, to: context)` so PDFKit draws subpixel-sharp
+   vector text and graphics directly into the tile context.
+3. Scan the page's content stream once with `PDFImageRectScanner`
+   (`CGPDFScanner`), tracking the CTM, clip paths, Form XObject `/BBox`
+   clips, repeated Forms, and inline images, then collapse the visible
+   image rectangles into a non-overlapping, vertically coalesced cover.
+4. Under `transform(for: box)` (so rotated and cropped pages align
+   pixel-for-pixel), clip to `(page ∖ tile image holes)` via the even-odd
+   rule and apply a single `.difference` white fill. Text and paper invert
+   once; images stay in their original colors.
 
-PDFKit caches per-page rasterizations internally so step 1-3 only run
-when a page is first scrolled into view or the user zooms. The doc
-delegate (`XeilPDFDocumentDelegate.classForPage`) tells PDFKit to use
-our subclass for every page.
+Markup annotations (highlights, underlines, strikethroughs) are hidden
+from PDFKit's light-paper pass in dark mode and redrawn live in
+`AnnotationMarkupOverlayView` with dark-surface luminance lifting.
 
-### Highlights persistence
+### Annotations persistence
 
-`AnnotationStore` snapshots all `PDFAnnotationHighlight` from the live
-document into `~/.xeil/annotations/<sha256-of-pdf>.json` (page, x/y/w/h in PDF points, text,
-color). Reload re-creates the annotations on the document so the user
-sees them and can edit them with PDFKit's native handlers.
+`AnnotationStore` snapshots user annotations (`Highlight`, `Underline`,
+`StrikeOut`, `Text`) from the live document into
+`~/.xeil/annotations/<sha256-of-pdf>.json` (caching the file hash per open
+document) and replays them on next open without duplicating embedded PDF
+annotations.
 
 ## Shortcuts
 

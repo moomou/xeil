@@ -104,6 +104,8 @@ xeil/
 │   ├── Resources/
 │   │   ├── Xeil.icns                            # macOS icon bundle
 │   │   └── Xeil-icon-source.png                 # 1024x1024 transparent squircle
+│   ├── Tests/XeilChecks/
+│   │   └── main.swift                           # CLT-compatible checks (dark mode, scanner, store, search, AI)
 │   └── Sources/XeilApp/
 │       ├── main.swift                           # NSApplication boot, 6 lines
 │       ├── AppDelegate.swift                    # menus, file-open, window setup, NSWindowDelegate
@@ -111,11 +113,16 @@ xeil/
 │       │                                        #   tool state, undo manager, eraser monitor,
 │       │                                        #   toolbar placement/drag/persist
 │       ├── XeilPDFPage.swift                    # custom PDFPage subclass — dark mode draw +
-│       │                                        #   CGPDFScanner image-rect detection
+│       │                                        #   CGPDFScanner image-rect detection + XeilAnnotationKind
 │       ├── XeilPDFDocumentDelegate.swift        # 1-liner: classForPage() → XeilPDFPage.self
+│       ├── XeilPDFView.swift                    # PDFView subclass with Vim key fallback
 │       ├── XeilWindow.swift                     # pre-dispatch Vim keys across PDFKit responders
+│       ├── FileHash.swift                       # shared zero-copy streaming SHA-256 helper
 │       ├── VimMode.swift                        # count-aware Vimium command parser + hint labels
 │       ├── VimModeOverlay.swift                 # link hints, command HUD, and `?` key reference
+│       ├── FindBar.swift                        # top-pinned find bar (exact/regex/fuzzy)
+│       ├── FindScrollTicks.swift                # right-rail search match tick strip
+│       ├── OutlineNavSidebar.swift              # compact right-rail TOC ticks + hover tooltip
 │       ├── AnnotationMarkupOverlayView.swift     # live dark-mode markup outside PDF tile cache
 │       ├── AnnotationToolbar.swift              # floating tool palette + GripHandleView
 │       ├── AnnotationStore.swift                # central JSON store under ~/.xeil/annotations/<sha256>.json (PDF-hash keyed)
@@ -139,35 +146,31 @@ bitmap → text stays subpixel-sharp at any zoom level.
 
 Pipeline in `XeilPDFPage.draw(with:to:)`:
 
-1. `super.draw(with: box, to: context)` — vector-crisp page into the
-   target tile context.
-2. **Single masked invert.** Build an even-odd clip from `bounds` +
-   every image rect, then ONE `.difference` + white fill over `bounds`.
-   The image rects become holes, so text/background invert exactly once
-   while images keep their original colors. Images are **never** touched
-   (no inversion, no hue-shift) — the whole point is photos/figures stay
-   in their true colors.
+1. Paint opaque white paper across `rawBounds = self.bounds(for: box)`
+   under `pageTransform = self.transform(for: box)` so PDFs with
+   transparent/unpainted paper invert to pure black instead of white.
+2. `super.draw(with: box, to: context)` — vector-crisp page into the
+   target tile context (PDFKit applies `pageTransform` internally).
+3. **Single masked invert under `pageTransform`.** Concatenate
+   `pageTransform` so `rawBounds` and `PDFImageRectScanner`'s default
+   user-space image rects align pixel-for-pixel even on rotated
+   (90°/180°/270°) or cropped (`cropBox != mediaBox`) pages. Build an
+   even-odd clip from `rawBounds` + the tile's intersecting image rects,
+   then ONE `.difference` + white fill over `rawBounds`. Images keep
+   their original colors untouched.
 
    Do **not** revert to the old "invert whole page, then un-invert each
    rect with a second `.difference`" scheme: overlapping/duplicated image
-   rects (figures draw the same panel twice, or stack image + overlay)
-   un-invert an even number of times → black/white **checkerboard**.
+   rects un-invert an even number of times → black/white **checkerboard**.
 
-3. Image rects come from `PDFImageRectScanner` (`CGPDFScanner` walking
-   the content stream, recursing into Form XObjects, tracking the CTM
-   **and the active clip path**). `scan()` returns
-   `disjointCover(mergeRects(rects))` — a non-overlapping cover so the
-   even-odd clip never double-counts an overlap.
-
-**Clip tracking is essential** (added after the checkerboard fix): figures
-frequently `Do` an oversized source image and clip it down to a small
-panel (`re W n` / path `W n`). Without intersecting the image's CTM rect
-with the active clip bbox, the rect spills past the visible panel into the
-page margin, and that margin stays **white** ("un-inverted") on the dark
-page — the **white halo** bug. The scanner keeps a `clipStack` parallel to
-`ctmStack` (pushed/popped on `q`/`Q` and Form recursion), accumulates a
-path bbox from `m/l/c/v/y/re`, and on `W`/`W*` + the next paint op
-(`n/f/S/…`) intersects the current clip with it.
+4. Image rects come from `PDFImageRectScanner` (shared static
+   `CGPDFOperatorTable`, zero-alloc path-op scanning, tracking CTM,
+   active clip path including 4-corner rotated `re`, Form XObject
+   `/BBox` clips, repeated Form XObjects via active-recursion set,
+   inherited `/Resources`, and inline `BI ... EI` images). `scan()`
+   returns `disjointCover(filterRects(rects, pageBounds:))` — a
+   non-overlapping, vertically coalesced cover so even-odd clipping
+   never double-counts overlaps or bleeds seams between stacked strips.
 
 `PDFImageRectScanner` filters that prevent over-detection (do not loosen
 without testing both reference PDFs in §6):
@@ -175,23 +178,27 @@ without testing both reference PDFs in §6):
 - Skip `ImageMask` (1-bit stencils → tall thin strips when CTM-mapped).
 - Skip images with intrinsic `Width < 32 || Height < 32` (pattern
   tiles masquerading as content).
-- Intersect each image rect with the active clip bbox (visible region).
-- Clip to page mediaBox; drop min dimension < 4pt and aspect ratio
-  > 16:1; drop rects covering > 85% of the page (Form wrapping all).
-- Dedup recursed Form streams by their pointer.
+- Intersect each image rect with the active clip bbox and Form `/BBox`.
+- Clip to the active display box; drop min dimension < 4pt and aspect
+  ratio > 16:1; drop rects covering > 85% of the page (Form wrapping all).
+- Break Form recursion cycles via `activeForms` stack (+ depth/visit caps)
+  so repeated draws of the same Form XObject are all preserved.
 
-**Persistent caches:**
-- `XeilPDFPage.imageRectCache: NSCache<NSString, RectsBox>` — image
-  rects per (page, displayBox), `countLimit = 256`.
-- All caches are **static** `NSCache`, never instance
-  `Dictionary`/`Set`. See §5 crash gotcha. (The scanner itself is a
-  short-lived plain Swift object, so its instance `clipStack`/`ctmStack`
-  are fine.)
+**Per-document dark mode & per-page caches:**
+- Dark mode is stored per `PDFDocument` (`XeilPDFPage.setDarkMode(_:for:)`
+  via Obj-C associated object) so multiple windows stay independent and
+  PDF export (`PDFDocument.write(to:)`, which invokes `draw(with:to:)`)
+  can temporarily disable dark mode without corrupting the output PDF.
+- Per-page image rects are stored via Obj-C associated object
+  (`PageImageRectCache` with a per-page `scanLock` to deduplicate
+  concurrent tile scans) — zero Swift stored properties (see §5.2),
+  automatic cleanup on page dealloc (no pointer-reuse collisions), and
+  no invalidation needed on dark-mode toggle.
 
 Force-rerender on toggle (because PDFView ignores `needsDisplay` for
 already-cached tiles): `pdfView.document = nil; pdfView.document =
-doc` then restore scale, current page, and scroll point. See
-`PDFViewController.forcePDFRerender()`.
+doc` then restore auto-scaling/scale, scroll point, selection, and
+find highlights. See `PDFViewController.forcePDFRerender()`.
 
 **Live dark-mode markup is an overlay, not page-tile content.**
 `configureAnnotationAppearance` hides PDFKit's light-paper highlight /
@@ -265,9 +272,11 @@ Selectors:
 
 - Local `NSEvent` monitor (`updateEraserMonitor`) intercepts
   `.leftMouseDown`, hit-tests via
-  `pdfView.page(for: pt, nearest: false)` + `page.annotation(at:)`,
-  removes only that annotation, returns `nil` from the monitor to
-  **consume the click** (so no stray text selection starts).
+  `PDFViewController.hitTestRemovableAnnotation(on:at:darkMode:)`
+  (not `page.annotation(at:)`, which skips dark-mode markup because
+  `shouldDisplay` is temporarily `false`), removes only that
+  annotation, and returns `nil` from the monitor to **consume the
+  click** (so no stray text selection starts).
 - Misses pass through, so the user can still drag-select.
 - Drag-select → `applyTool(.eraser)` → `eraseAnnotationsInSelection`
   removes every annotation overlapping any selected-line bounds (dedup
@@ -450,13 +459,9 @@ reached AppKit's text-input path and beeped.
 
 `PDFAnnotationSubtype.highlight.rawValue` returns `"/Highlight"`
 (leading slash, PDF wire format), but `PDFAnnotation.type` returns
-`"Highlight"` (no slash). **Always strip the leading `/` when
-comparing.** This bit us twice — erase silently no-op'd.
-
-```swift
-let t = (ann.type ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-let removable: Set<String> = ["Highlight", "Underline", "StrikeOut", "Text"]
-```
+`"Highlight"` (no slash). **Always use `XeilAnnotationKind`**
+(`normalizedType(of:)`, `isRemovable(_:)`, `isMarkup(_:)`) instead of
+comparing `ann.type` directly against `.rawValue`.
 
 ### 5.2 PDFKit `+alloc/-init` skips Swift property init
 
@@ -466,8 +471,9 @@ initializers**. Any instance `var dict: [K:V] = [:]` is uninitialized
 garbage memory and crashes with `EXC_BAD_ACCESS at 0x10` inside
 `Dictionary.subscript.getter` on `PDFKit.PDFTilePool.workQueue`.
 
-**Always use `static` `NSCache` for per-page caches.** See
-`XeilPDFPage.imageRectCache`.
+**Always store per-page/per-document state via Obj-C associated objects
+or static caches, never Swift stored properties on `PDFPage`.** See
+`XeilPDFPage.pageImageRectCache()` and `XeilPDFPage.setDarkMode(_:for:)`.
 
 ### 5.3 AppKit coordinate-system mixing
 
@@ -484,7 +490,7 @@ deltas (`dragMouse = now` after each mouseDragged).
 When `PDFView` is first responder it absorbs many actions silently.
 Toolbar buttons must have an explicit `target` (the
 `PDFViewController`), not rely on `target: nil` responder-chain
-dispatch. `AnnotationToolbar.actionTarget` + `bindActionTarget()`.
+dispatch. Setting `AnnotationToolbar.actionTarget` auto-binds every button.
 
 ### 5.5 PDFView tile caching
 

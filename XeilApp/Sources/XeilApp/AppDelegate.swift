@@ -3,22 +3,14 @@ import PDFKit
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var windows: [NSWindow] = []
-    /// True until we've seen the first `application(open:)` call (or a
-    /// short post-launch grace period elapses). If a launch-with-file
-    /// arrives, we skip auto-opening a blank window.
-    private var pendingLaunchOpen = true
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         installMenu()
-        // If launched with a file, `application(open:)` fires before this
-        // runs and clears `pendingLaunchOpen`. Otherwise, open one blank
-        // window after a short delay so the launch-open path takes priority.
+        // If launched with a file, `application(open:)` opens a window before
+        // this fires; otherwise open one blank window after a short grace period.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
-            guard let self = self else { return }
-            self.pendingLaunchOpen = false
-            if self.windows.isEmpty {
-                _ = self.openWindow(loading: nil)
-            }
+            guard let self, self.windows.isEmpty else { return }
+            _ = self.openWindow(loading: nil)
         }
     }
 
@@ -79,11 +71,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { true }
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        pendingLaunchOpen = false
         for url in urls { openOrReuse(for: url) }
     }
     func application(_ sender: NSApplication, openFile filename: String) -> Bool {
-        pendingLaunchOpen = false
         openOrReuse(for: URL(fileURLWithPath: filename))
         return true
     }
@@ -123,7 +113,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let appItem = NSMenuItem()
         main.addItem(appItem)
         let appMenu = NSMenu()
-        appMenu.addItem(withTitle: "About Xeil", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        appMenu.addItem(item("About Xeil", #selector(showAboutPanel), "", modifiers: []))
         appMenu.addItem(NSMenuItem.separator())
         appMenu.addItem(withTitle: "Quit Xeil", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu
@@ -149,8 +139,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         redoItem.keyEquivalentModifierMask = [.command, .shift]
         editMenu.addItem(redoItem)
         editMenu.addItem(NSMenuItem.separator())
-        editMenu.addItem(withTitle: "Copy", action: Selector(("copy:")), keyEquivalent: "c")
-        editMenu.addItem(withTitle: "Select All", action: Selector(("selectAll:")), keyEquivalent: "a")
+        editMenu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: "Select All", action: #selector(NSStandardKeyBindingResponding.selectAll(_:)), keyEquivalent: "a")
         editMenu.addItem(NSMenuItem.separator())
         editMenu.addItem(item("Find…", #selector(showFindBar(_:)), "f"))
         editMenu.addItem(item("Find Next", #selector(findNext(_:)), "g"))
@@ -211,6 +201,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return it
     }
 
+    @objc func showAboutPanel() {
+        NSApp.orderFrontStandardAboutPanel(
+            options: XeilAboutInfo.options(from: Bundle.main.infoDictionary)
+        )
+    }
+
     @objc func newWindow() { openWindow(loading: nil) }
     @objc func openDocument() { (activeController ?? openWindow(loading: nil).contentViewController as? PDFViewController)?.openDocument() }
     @objc func exportAnnotated() { activeController?.exportAnnotated() }
@@ -219,7 +215,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc func underlineSelection() { activeController?.underlineSelection() }
     @objc func strikethroughSelection() { activeController?.strikethroughSelection() }
     @objc func addStickyNote() { activeController?.addStickyNote() }
-    @objc func removeHighlightsOnPage() { activeController?.removeHighlightsOnPage() }
     @objc func toggleDark() { activeController?.toggleDark() }
 #if XEIL_AI_GUIDE
     @objc func toggleAIGuide() { activeController?.toggleAIGuide() }
@@ -239,4 +234,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc func showFindBar(_ sender: Any?) { activeController?.showFindBar(sender) }
     @objc func findNext(_ sender: Any?) { activeController?.findNext(sender) }
     @objc func findPrevious(_ sender: Any?) { activeController?.findPrevious(sender) }
+}
+
+enum XeilAboutInfo {
+    static func options(from info: [String: Any]?) -> [NSApplication.AboutPanelOptionKey: Any] {
+        let version = nonEmpty(info?["CFBundleShortVersionString"] as? String) ?? "0.0.0"
+        let commitSHA = nonEmpty(info?["XeilCommitSHA"] as? String) ?? "unknown"
+        let buildDate = nonEmpty(info?["XeilBuildDate"] as? String) ?? "unknown"
+        return [
+            .applicationVersion: version,
+            .version: commitSHA,
+            .credits: creditsAttributedString(buildDate: buildDate, commitSHA: commitSHA),
+        ]
+    }
+
+    static func creditsAttributedString(buildDate: String, commitSHA: String) -> NSAttributedString {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .center
+        paragraph.lineSpacing = 3
+        let labelAttrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: 11),
+            .foregroundColor: NSColor.secondaryLabelColor,
+            .paragraphStyle: paragraph,
+        ]
+        let valueAttrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .regular),
+            .foregroundColor: NSColor.secondaryLabelColor,
+            .paragraphStyle: paragraph,
+        ]
+        let text = NSMutableAttributedString(string: "Built: ", attributes: labelAttrs)
+        text.append(NSAttributedString(string: "\(buildDate)\n", attributes: valueAttrs))
+        text.append(NSAttributedString(string: "Commit: ", attributes: labelAttrs))
+        text.append(NSAttributedString(string: commitSHA, attributes: valueAttrs))
+        return text
+    }
+
+    private static func nonEmpty(_ value: String?) -> String? {
+        guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !trimmed.isEmpty else { return nil }
+        return trimmed
+    }
 }

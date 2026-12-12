@@ -16,6 +16,10 @@ final class FindScrollTicks: NSView {
         didSet { if oldValue != currentIndex { needsDisplay = true } }
     }
 
+    var isDarkMode: Bool = false {
+        didSet { if oldValue != isDarkMode { needsDisplay = true } }
+    }
+
     var onTickClicked: ((Int) -> Void)?
 
     override init(frame frameRect: NSRect) {
@@ -39,10 +43,7 @@ final class FindScrollTicks: NSView {
         let inset: CGFloat = 2
         let tickHeight: CGFloat = 4
 
-        // Column background — slightly darker in light mode, slightly
-        // lighter in dark mode, so the strip is visible without the
-        // find bar being shown.
-        let isDarkSurround = bestEffortDarkBackground()
+        let isDarkSurround = isDarkMode
         let columnBG = isDarkSurround
             ? NSColor(white: 1.0, alpha: 0.10)
             : NSColor(white: 0.0, alpha: 0.10)
@@ -79,20 +80,6 @@ final class FindScrollTicks: NSView {
             path.lineWidth = 0.75
             path.stroke()
         }
-    }
-
-    /// Sample the underlying window background to decide whether we're
-    /// over a dark or light surface. Xeil's dark mode paints the
-    /// container near-black, so checking the host window background
-    /// color is a cheap proxy.
-    private func bestEffortDarkBackground() -> Bool {
-        if let bg = window?.backgroundColor?.usingColorSpace(.sRGB) {
-            let lum = 0.299 * bg.redComponent
-                   + 0.587 * bg.greenComponent
-                   + 0.114 * bg.blueComponent
-            return lum < 0.5
-        }
-        return false
     }
 
     /// Map a click y-coordinate to the nearest tick (within tolerance)

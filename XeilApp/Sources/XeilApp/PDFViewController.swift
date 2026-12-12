@@ -40,6 +40,8 @@ final class PDFViewController: NSViewController {
     }
     private var selectionDebounce: DispatchWorkItem?
     private var eraserMonitor: Any?
+    private var batchingPersistence = false
+    private var cachedTickLayout: (docID: ObjectIdentifier, box: PDFDisplayBox, offsets: [Double], total: Double)?
 
     // MARK: - Vim navigation state
     private var vimKeys = VimKeyInterpreter()
@@ -92,10 +94,10 @@ final class PDFViewController: NSViewController {
     private var darkMode: Bool = UserDefaults.standard.bool(forKey: "xeil.darkMode") {
         didSet {
             XeilPDFPage.darkMode = darkMode
+            XeilPDFPage.setDarkMode(darkMode, for: pdfView.document)
             UserDefaults.standard.set(darkMode, forKey: "xeil.darkMode")
             applyBackgroundColor()
             configureAnnotationRendering(in: pdfView.document)
-            XeilPDFPage.invalidateAll(in: pdfView.document)
             forcePDFRerender()
             annotationOverlay.refresh()
 #if XEIL_AI_GUIDE
@@ -104,25 +106,43 @@ final class PDFViewController: NSViewController {
         }
     }
 
+    private var primaryScrollView: NSScrollView? {
+        if let direct = pdfView.subviews.first(where: { $0 is NSScrollView }) as? NSScrollView {
+            return direct
+        }
+        return interiorScrollViews().first
+    }
+
     /// PDFView keeps its own internal tile cache and ignores
     /// `needsDisplay`/`layoutDocumentView` for tiles that are already
     /// rasterized. The reliable way to force a full re-render is to
-    /// detach and re-attach the document. We snapshot the scroll
-    /// position so the user doesn't jump to page 1.
+    /// detach and re-attach the document. Preserve scroll position,
+    /// auto-scaling, selection, and find highlights across the reload.
     private func forcePDFRerender() {
         guard let doc = pdfView.document else { return }
-        let scrollPoint: NSPoint? = pdfView.subviews
-            .compactMap({ $0 as? NSScrollView }).first?.contentView.bounds.origin
+        let scrollPoint = primaryScrollView?.contentView.bounds.origin
         let currentPage = pdfView.currentPage
+        let wasAutoScaling = pdfView.autoScales
         let scale = pdfView.scaleFactor
+        let savedSelection = pdfView.currentSelection
+        let savedHighlights = pdfView.highlightedSelections
+
         pdfView.document = nil
         pdfView.document = doc
-        pdfView.scaleFactor = scale
-        if let p = currentPage { pdfView.go(to: p) }
-        if let pt = scrollPoint,
-           let scroll = pdfView.subviews.compactMap({ $0 as? NSScrollView }).first {
+        if wasAutoScaling {
+            pdfView.autoScales = true
+        } else {
+            pdfView.scaleFactor = scale
+        }
+        if let pt = scrollPoint, let scroll = primaryScrollView {
             scroll.contentView.scroll(to: pt)
             scroll.reflectScrolledClipView(scroll.contentView)
+        } else if let p = currentPage {
+            pdfView.go(to: p)
+        }
+        pdfView.highlightedSelections = savedHighlights
+        if let savedSelection {
+            pdfView.setCurrentSelection(savedSelection, animate: false)
         }
         applyBackgroundColor()
     }
@@ -145,6 +165,7 @@ final class PDFViewController: NSViewController {
         // no page content over it). Use pure black for every PDF surface
         // in dark mode so the scroller area blends with the inverted page.
         let scrollSurface = darkMode ? NSColor.black : bg
+        view.window?.appearance = NSAppearance(named: darkMode ? .darkAqua : .aqua)
         view.window?.backgroundColor = bg
         view.layer?.backgroundColor = bg.cgColor
         pdfView.backgroundColor = scrollSurface
@@ -186,8 +207,14 @@ final class PDFViewController: NSViewController {
                 doc.layer?.backgroundColor = bg.cgColor
             }
         }
-        // Tick strip colors depend on the surrounding background.
-        scrollTicks.needsDisplay = true
+        // Keep right-rail strips synced with the active dark/light surface.
+        scrollTicks.isDarkMode = darkMode
+        outlineNav.isDarkMode = darkMode
+    }
+
+    override func viewDidAppear() {
+        super.viewDidAppear()
+        applyBackgroundColor()
     }
 
     override func loadView() {
@@ -202,7 +229,6 @@ final class PDFViewController: NSViewController {
         pdfView.displayMode = .singlePageContinuous
         pdfView.displayDirection = .vertical
         pdfView.backgroundColor = backgroundColor()
-        pdfView.delegate = self
         container.addSubview(pdfView)
 
         pdfTrailing = pdfView.trailingAnchor.constraint(equalTo: container.trailingAnchor)
@@ -225,7 +251,6 @@ final class PDFViewController: NSViewController {
 
         annotationToolbar.translatesAutoresizingMaskIntoConstraints = false
         annotationToolbar.actionTarget = self
-        annotationToolbar.bindActionTarget()
         container.addSubview(annotationToolbar)
         // Leading/top constraints with mutable constants so the toolbar
         // can be dragged. Constants are set the first time the view is
@@ -317,10 +342,6 @@ final class PDFViewController: NSViewController {
             vimOverlay.trailingAnchor.constraint(equalTo: container.trailingAnchor),
         ])
 
-        // (Image regions notification removed — we now decide per-page
-        // whether to invert based on rendered-pixel sampling, no async
-        // PDF structural scan needed.)
-
         // Wire the PDFView subclass to vim handlers on this controller.
         pdfView.onVimKey = { [weak self] key in
             guard let self = self else { return false }
@@ -329,7 +350,11 @@ final class PDFViewController: NSViewController {
     }
 
     deinit {
-        if let m = eraserMonitor { NSEvent.removeMonitor(m) }
+        NotificationCenter.default.removeObserver(self)
+        if let m = eraserMonitor {
+            NSEvent.removeMonitor(m)
+            NSCursor.pop()
+        }
     }
 
     // MARK: - Vimium-style keyboard navigation
@@ -458,7 +483,7 @@ final class PDFViewController: NSViewController {
     }
 
     private func scrollPDF(dx: CGFloat, dy: CGFloat) {
-        guard let scroll = pdfView.subviews.compactMap({ $0 as? NSScrollView }).first else { return }
+        guard let scroll = primaryScrollView else { return }
         let clip = scroll.contentView
         var target = vimScrollTarget ?? clip.bounds.origin
         target.x += dx
@@ -473,14 +498,14 @@ final class PDFViewController: NSViewController {
     }
 
     private func scrollPDFByViewports(_ amount: CGFloat, overlap: CGFloat = 0) {
-        guard let scroll = pdfView.subviews.compactMap({ $0 as? NSScrollView }).first else { return }
+        guard let scroll = primaryScrollView else { return }
         let direction: CGFloat = amount < 0 ? -1 : 1
         let distance = max(1, scroll.contentView.bounds.height * abs(amount) - overlap)
         scrollPDF(dx: 0, dy: direction * distance)
     }
 
     private func scrollPDFToHorizontalEdge(right: Bool) {
-        guard let scroll = pdfView.subviews.compactMap({ $0 as? NSScrollView }).first,
+        guard let scroll = primaryScrollView,
               let documentView = scroll.documentView else { return }
         var target = vimScrollTarget ?? scroll.contentView.bounds.origin
         let maxX = max(0, documentView.frame.width - scroll.contentView.bounds.width)
@@ -545,9 +570,7 @@ final class PDFViewController: NSViewController {
             : pdfView.visiblePages
         for page in pages {
             for annotation in page.annotations {
-                let type = (annotation.type ?? "")
-                    .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-                guard type == "Link" else { continue }
+                guard XeilAnnotationKind.normalizedType(of: annotation) == "Link" else { continue }
                 let pdfRect = pdfView.convert(annotation.bounds, from: page)
                 guard !pdfRect.isEmpty, pdfRect.intersects(pdfView.bounds) else { continue }
                 candidates.append(Candidate(
@@ -609,7 +632,7 @@ final class PDFViewController: NSViewController {
 
     private func followVimLink(_ target: VimLinkTarget) {
         if let action = target.annotation.action {
-            pdfView.perform(Selector(("performAction:")), with: action)
+            pdfView.perform(action)
         } else if let destination = target.annotation.destination {
             pdfView.go(to: destination)
         }
@@ -692,24 +715,24 @@ final class PDFViewController: NSViewController {
         }
     }
 
-    /// Hook this up too if you want a class-level field for the toolbar.
-    var onResetPosition: (() -> Void)? {
-        get { annotationToolbar.onResetPosition }
-        set { annotationToolbar.onResetPosition = newValue }
-    }
-
     private func applyToolbarVisibility(animated: Bool) {
-        let target: CGFloat = toolbarVisible ? 1.0 : 0.0
+        let show = toolbarVisible
+        let target: CGFloat = show ? 1.0 : 0.0
+        if show {
+            annotationToolbar.isHidden = false
+        }
         if animated {
-            NSAnimationContext.runAnimationGroup { ctx in
+            NSAnimationContext.runAnimationGroup({ ctx in
                 ctx.duration = 0.18
                 annotationToolbar.animator().alphaValue = target
-            }
+            }, completionHandler: { [weak self] in
+                guard let self, !self.toolbarVisible else { return }
+                self.annotationToolbar.isHidden = true
+            })
         } else {
             annotationToolbar.alphaValue = target
+            annotationToolbar.isHidden = !show
         }
-        // Don't intercept mouse events when hidden.
-        annotationToolbar.isHidden = !toolbarVisible && target == 0
     }
 
     func toggleAnnotationToolbar() { toolbarVisible.toggle() }
@@ -742,8 +765,10 @@ final class PDFViewController: NSViewController {
         vimHelpVisible = false
         vimOverlay.setHelpVisible(false)
         currentURL = url
+        cachedTickLayout = nil
         store.load(for: url)
         doc.delegate = docDelegate
+        XeilPDFPage.setDarkMode(darkMode, for: doc)
         store.apply(to: doc)
         configureAnnotationRendering(in: doc)
         pdfView.document = doc
@@ -851,35 +876,16 @@ final class PDFViewController: NSViewController {
                 if let c = only.child(at: i) { top.append(c) }
             }
         }
-        // Compute page offsets for normalized 0…1 positions.
-        var offsets: [CGFloat] = []
-        offsets.reserveCapacity(doc.pageCount)
-        var total: CGFloat = 0
-        for i in 0..<doc.pageCount {
-            offsets.append(total)
-            if let p = doc.page(at: i) { total += p.bounds(for: .mediaBox).height }
-        }
-        guard total > 0 else { return [] }
-
         var out: [OutlineNavSidebar.Entry] = []
+        out.reserveCapacity(top.count)
         for entry in top {
             let title = (entry.label ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             guard !title.isEmpty else { continue }
-            guard let dest = entry.destination,
-                  let page = dest.page,
-                  let idx = doc.index(for: page) as Int? else { continue }
-            let pageBounds = page.bounds(for: .mediaBox)
-            let destY = dest.point.y
-            // PDF user space y origin is bottom-left; convert to top-down
-            // distance. Some destinations have y < 0 → fall back to top.
-            let yFromTop: CGFloat
-            if destY > 0 {
-                yFromTop = max(0, pageBounds.height - destY)
-            } else {
-                yFromTop = 0
-            }
-            let pos = Double(min(total, max(0, offsets[idx] + yFromTop)) / total)
-            out.append(.init(title: title, position: pos, outline: entry))
+            let dest = entry.destination ?? (entry.action as? PDFActionGoTo)?.destination
+            guard let page = dest?.page else { continue }
+            let idx = doc.index(for: page)
+            guard idx != NSNotFound else { continue }
+            out.append(.init(title: title, pageIndex: idx, outline: entry))
         }
         return out
     }
@@ -888,7 +894,7 @@ final class PDFViewController: NSViewController {
         updateCurrentOutlineIndex()
     }
 
-    /// Mark the largest-position entry whose start is at or before the
+    /// Mark the last outline entry whose start page is at or before the
     /// current page as the "current" section.
     private func updateCurrentOutlineIndex() {
         guard let doc = pdfView.document, let cur = pdfView.currentPage else {
@@ -898,8 +904,7 @@ final class PDFViewController: NSViewController {
         let curIdx = doc.index(for: cur)
         var best = -1
         for (i, e) in outlineNav.entries.enumerated() {
-            guard let p = e.outline.destination?.page else { continue }
-            if doc.index(for: p) <= curIdx { best = i } else { break }
+            if e.pageIndex <= curIdx { best = i } else { break }
         }
         outlineNav.setCurrentIndex(best)
     }
@@ -908,8 +913,7 @@ final class PDFViewController: NSViewController {
         if let dest = entry.destination {
             pdfView.go(to: dest)
         } else if let action = entry.action {
-            // Some PDFs use action-based outlines.
-            pdfView.perform(Selector(("performAction:")), with: action)
+            pdfView.perform(action)
         }
         // PDFViewPageChanged will follow; index updates from there.
     }
@@ -1043,8 +1047,8 @@ final class PDFViewController: NSViewController {
         let matches: [PDFSelection]
         var compileError = false
         if findBar.fuzzy {
-            matches = fuzzySearch(in: doc, query: query,
-                                  caseInsensitive: !findBar.caseSensitive)
+            matches = Self.fuzzySearch(in: doc, query: query,
+                                       caseInsensitive: !findBar.caseSensitive)
         } else if findBar.regex {
             switch regexSearch(in: doc, pattern: query,
                                caseInsensitive: !findBar.caseSensitive) {
@@ -1068,7 +1072,7 @@ final class PDFViewController: NSViewController {
         for sel in matches { sel.color = matchColor }
         pdfView.highlightedSelections = matches.isEmpty ? nil : matches
         scrollTicks.positions = matches.isEmpty ? [] : computeTickPositions(for: matches)
-        scrollTicks.isHidden = matches.isEmpty
+        scrollTicks.isHidden = matches.isEmpty || rightRailReserved
 
         if compileError {
             findIndex = -1
@@ -1115,41 +1119,57 @@ final class PDFViewController: NSViewController {
 
     /// Translate match selections to normalized 0…1 vertical positions
     /// in the document (0 = top of page 1, 1 = bottom of last page).
-    /// Page heights can vary across a document, so we sum them up.
+    /// Accounts for display box and page rotation, and caches cumulative
+    /// page heights per document so repeated searches avoid re-scanning pages.
     private func computeTickPositions(for matches: [PDFSelection]) -> [Double] {
         guard let doc = pdfView.document, doc.pageCount > 0 else { return [] }
-        var offsets: [Double] = []
-        offsets.reserveCapacity(doc.pageCount)
-        var total: Double = 0
-        for i in 0..<doc.pageCount {
-            offsets.append(total)
-            if let p = doc.page(at: i) {
-                total += Double(p.bounds(for: .mediaBox).height)
+        let box = pdfView.displayBox
+        let docID = ObjectIdentifier(doc)
+        let offsets: [Double]
+        let total: Double
+        if let cached = cachedTickLayout, cached.docID == docID, cached.box == box {
+            offsets = cached.offsets
+            total = cached.total
+        } else {
+            var builtOffsets: [Double] = []
+            builtOffsets.reserveCapacity(doc.pageCount)
+            var sum: Double = 0
+            for i in 0..<doc.pageCount {
+                builtOffsets.append(sum)
+                if let p = doc.page(at: i) {
+                    let displayRect = p.bounds(for: box).applying(p.transform(for: box)).standardized
+                    sum += Double(displayRect.height)
+                }
             }
+            cachedTickLayout = (docID, box, builtOffsets, sum)
+            offsets = builtOffsets
+            total = sum
         }
         guard total > 0 else { return [] }
         return matches.map { sel -> Double in
             guard let page = sel.pages.first else { return 0 }
             let idx = doc.index(for: page)
-            let pageBounds = page.bounds(for: .mediaBox)
-            let r = sel.bounds(for: page)
-            // PDF user-space y origin is bottom-left → distance from top.
-            let yFromTop = Double(pageBounds.height - r.maxY)
+            guard idx >= 0, idx < offsets.count else { return 0 }
+            let transform = page.transform(for: box)
+            let displayBounds = page.bounds(for: box).applying(transform).standardized
+            let selDisplay = sel.bounds(for: page).applying(transform).standardized
+            let yFromTop = Double(displayBounds.maxY - selDisplay.maxY)
             return min(1.0, max(0.0, (offsets[idx] + yFromTop) / total))
         }
     }
 
     /// fzf-style fuzzy search: each character of the query must appear
     /// in order within a bounded window of the page text (not
-    /// necessarily contiguous). Each hit is the minimum span covering
-    /// all query characters. The window is capped at max(4*query, 24)
-    /// UTF-16 units so a 3-char query doesn't slurp half a paragraph.
-    private func fuzzySearch(in doc: PDFDocument, query: String,
-                             caseInsensitive: Bool) -> [PDFSelection] {
+    /// necessarily contiguous). Operates directly on contiguous UTF-16
+    /// arrays and jumps to the next occurrence of `q[0]` so non-matching
+    /// pages scan in O(T) rather than O(T^2).
+    static func fuzzySearch(in doc: PDFDocument, query: String,
+                            caseInsensitive: Bool) -> [PDFSelection] {
         let qStr = caseInsensitive ? query.lowercased() : query
-        let qNS = qStr as NSString
-        let qLen = qNS.length
+        let qBuf = Array(qStr.utf16)
+        let qLen = qBuf.count
         guard qLen > 0 else { return [] }
+        let firstChar = qBuf[0]
         let maxSpan = max(qLen * 4, 24)
 
         var out: [PDFSelection] = []
@@ -1157,27 +1177,30 @@ final class PDFViewController: NSViewController {
         for i in 0..<doc.pageCount {
             guard let page = doc.page(at: i), let raw = page.string else { continue }
             let text = caseInsensitive ? raw.lowercased() : raw
-            let tNS = text as NSString
-            let tLen = tNS.length
+            let tBuf = Array(text.utf16)
+            let tLen = tBuf.count
             guard tLen >= qLen else { continue }
 
             var pos = 0
-            while pos <= tLen - qLen {
-                var qi = 0
-                var ti = pos
-                var matchStart = -1
-                while ti < tLen && qi < qLen {
-                    if tNS.character(at: ti) == qNS.character(at: qi) {
-                        if matchStart < 0 { matchStart = ti }
-                        qi += 1
-                    }
-                    ti += 1
-                    if matchStart >= 0 && ti - matchStart > maxSpan { break }
+            let lastStart = tLen - qLen
+            while pos <= lastStart {
+                // Fast-skip to the next occurrence of the first query code unit.
+                while pos <= lastStart && tBuf[pos] != firstChar {
+                    pos += 1
                 }
-                if qi == qLen, matchStart >= 0 {
-                    let range = NSRange(location: matchStart, length: ti - matchStart)
+                guard pos <= lastStart else { break }
+
+                var qi = 1
+                var ti = pos + 1
+                let limit = min(tLen, pos + maxSpan)
+                while ti < limit && qi < qLen {
+                    if tBuf[ti] == qBuf[qi] { qi += 1 }
+                    ti += 1
+                }
+                if qi == qLen {
+                    let range = NSRange(location: pos, length: ti - pos)
                     if let sel = page.selection(for: range) { out.append(sel) }
-                    pos = max(matchStart + 1, ti)
+                    pos = ti
                 } else {
                     pos += 1
                 }
@@ -1244,14 +1267,12 @@ final class PDFViewController: NSViewController {
                 eraserMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown]) { [weak self] event in
                     self?.handleEraserClick(event) ?? event
                 }
+                NSCursor.disappearingItem.push()
             }
-            NSCursor.disappearingItem.push()
-        } else {
-            if let m = eraserMonitor {
-                NSEvent.removeMonitor(m)
-                eraserMonitor = nil
-                NSCursor.pop()
-            }
+        } else if let m = eraserMonitor {
+            NSEvent.removeMonitor(m)
+            eraserMonitor = nil
+            NSCursor.pop()
         }
     }
 
@@ -1262,37 +1283,51 @@ final class PDFViewController: NSViewController {
         guard pdfView.bounds.contains(pointInView) else { return event }
         guard let page = pdfView.page(for: pointInView, nearest: false) else { return event }
         let pointInPage = pdfView.convert(pointInView, to: page)
-        guard let ann = page.annotation(at: pointInPage) else { return event }
-        let removable: Set<String> = ["Highlight", "Underline", "StrikeOut", "Text"]
-        let t = (ann.type ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        guard removable.contains(t) else { return event }
-        annotationUndo.beginUndoGrouping()
-        removeAnnotation(ann, from: page)
-        annotationUndo.endUndoGrouping()
+        // Hit-test directly instead of `page.annotation(at:)`, which skips
+        // dark-mode markup because `shouldDisplay` is temporarily false.
+        guard let ann = Self.hitTestRemovableAnnotation(
+            on: page,
+            at: pointInPage,
+            darkMode: darkMode
+        ) else { return event }
+        performBatchedAnnotationMutation {
+            removeAnnotation(ann, from: page)
+            return 1
+        }
         return nil   // consume — don't start a text selection on top of the erased annotation
     }
 
+    static func hitTestRemovableAnnotation(
+        on page: PDFPage,
+        at pointInPage: CGPoint,
+        darkMode: Bool
+    ) -> PDFAnnotation? {
+        for ann in page.annotations.reversed() {
+            guard XeilAnnotationKind.isRemovable(ann),
+                  XeilPDFPage.isUserVisible(ann, darkMode: darkMode) else { continue }
+            if ann.bounds.insetBy(dx: -2, dy: -2).contains(pointInPage) {
+                return ann
+            }
+        }
+        return nil
+    }
+
     /// Nuclear option: remove every user annotation on the visible pages.
-    /// Wired to View → Erase All On Page (⇧⌘H) and the eraser-tool's
-    /// right-click context (not implemented yet).
+    /// Wired to Annotate → Erase All On Page (⇧⌘H).
     @objc func eraseAllOnVisiblePages() {
-        let removable: Set<String> = ["Highlight", "Underline", "StrikeOut", "Text"]
         let pages = pdfView.visiblePages.isEmpty
             ? [pdfView.currentPage].compactMap { $0 }
             : pdfView.visiblePages
-        annotationUndo.beginUndoGrouping()
-        var removed = 0
-        for page in pages {
-            for ann in Array(page.annotations) {
-                let t = (ann.type ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-                if removable.contains(t) {
+        performBatchedAnnotationMutation {
+            var removed = 0
+            for page in pages {
+                for ann in Array(page.annotations) where XeilAnnotationKind.isRemovable(ann) {
                     removeAnnotation(ann, from: page)
                     removed += 1
                 }
             }
+            return removed
         }
-        annotationUndo.endUndoGrouping()
-        if removed == 0 { annotationUndo.removeAllActions(withTarget: self) }
     }
 
     private func applyOrToggle(_ kind: AnnotationToolKind, immediate: Bool) {
@@ -1327,28 +1362,26 @@ final class PDFViewController: NSViewController {
     /// highlights/underlines/etc. at once.
     private func eraseAnnotationsInSelection() {
         guard let sel = pdfView.currentSelection else { return }
-        let removable: Set<String> = ["Highlight", "Underline", "StrikeOut", "Text"]
-        annotationUndo.beginUndoGrouping()
-        var removed = 0
-        var seen = Set<ObjectIdentifier>()  // dedupe annotations spanning multiple lines
-        for line in sel.selectionsByLine() {
-            for page in line.pages {
-                let selBounds = line.bounds(for: page)
-                for ann in Array(page.annotations) {
-                    let id = ObjectIdentifier(ann)
-                    if seen.contains(id) { continue }
-                    let t = (ann.type ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-                    guard removable.contains(t) else { continue }
-                    if ann.bounds.intersects(selBounds) {
-                        seen.insert(id)
-                        removeAnnotation(ann, from: page)
-                        removed += 1
+        performBatchedAnnotationMutation {
+            var removed = 0
+            var seen = Set<ObjectIdentifier>()  // dedupe annotations spanning multiple lines
+            for line in sel.selectionsByLine() {
+                for page in line.pages {
+                    let selBounds = line.bounds(for: page)
+                    for ann in Array(page.annotations) {
+                        let id = ObjectIdentifier(ann)
+                        if seen.contains(id) { continue }
+                        guard XeilAnnotationKind.isRemovable(ann) else { continue }
+                        if ann.bounds.intersects(selBounds) {
+                            seen.insert(id)
+                            removeAnnotation(ann, from: page)
+                            removed += 1
+                        }
                     }
                 }
             }
+            return removed
         }
-        annotationUndo.endUndoGrouping()
-        if removed == 0 { annotationUndo.removeAllActions(withTarget: self) }
         pdfView.clearSelection()
     }
 
@@ -1368,6 +1401,21 @@ final class PDFViewController: NSViewController {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: item)
     }
 
+    /// Groups multi-annotation mutations into a single undo action and flushes
+    /// overlay + disk persistence once at the end instead of per annotation.
+    private func performBatchedAnnotationMutation(_ work: () -> Int) {
+        let wasBatching = batchingPersistence
+        batchingPersistence = true
+        annotationUndo.beginUndoGrouping()
+        let mutated = work()
+        annotationUndo.endUndoGrouping()
+        batchingPersistence = wasBatching
+        if mutated > 0 && !wasBatching {
+            annotationOverlay.refresh()
+            persistAnnotations()
+        }
+    }
+
     private func addAnnotation(_ ann: PDFAnnotation, to page: PDFPage) {
         XeilPDFPage.configureAnnotationAppearance(ann, darkMode: darkMode)
         page.addAnnotation(ann)
@@ -1376,7 +1424,7 @@ final class PDFViewController: NSViewController {
             target.removeAnnotation(ann, from: page)
         }
         annotationUndo.setActionName("Annotation")
-        persistAnnotations()
+        if !batchingPersistence { persistAnnotations() }
     }
 
     private func removeAnnotation(_ ann: PDFAnnotation, from page: PDFPage) {
@@ -1386,50 +1434,56 @@ final class PDFViewController: NSViewController {
             target.addAnnotation(ann, to: page)
         }
         annotationUndo.setActionName("Remove Annotation")
-        persistAnnotations()
+        if !batchingPersistence { persistAnnotations() }
     }
 
     private func annotationDidChange(on page: PDFPage) {
         pdfView.annotationsChanged(on: page)
-        annotationOverlay.refresh()
+        if !batchingPersistence {
+            annotationOverlay.refresh()
+        }
     }
 
     private func addStickyNoteAtCurrentLocation() {
-        guard let page = pdfView.currentPage else { return }
+        let targetPage: PDFPage
         let bounds: CGRect
         if let sel = pdfView.currentSelection,
            let first = sel.selectionsByLine().first,
            let pg = first.pages.first {
+            targetPage = pg
             let r = first.bounds(for: pg)
             bounds = CGRect(x: r.minX, y: r.maxY - 20, width: 20, height: 20)
-        } else {
+        } else if let page = pdfView.currentPage {
+            targetPage = page
             let pageBounds = page.bounds(for: .cropBox)
             bounds = CGRect(x: pageBounds.minX + 36, y: pageBounds.maxY - 56, width: 20, height: 20)
+        } else {
+            return
         }
         let ann = PDFAnnotation(bounds: bounds, forType: .text, withProperties: nil)
         ann.color = .systemOrange
         ann.contents = ""
         ann.iconType = .note
-        addAnnotation(ann, to: page)
+        addAnnotation(ann, to: targetPage)
         pdfView.clearSelection()
     }
 
     private func addLineAnnotations(type: PDFAnnotationSubtype, color: NSColor) {
         guard let sel = pdfView.currentSelection else { return }
-        annotationUndo.beginUndoGrouping()
-        var added = 0
-        for line in sel.selectionsByLine() {
-            for page in line.pages {
-                let bounds = line.bounds(for: page)
-                let ann = PDFAnnotation(bounds: bounds, forType: type, withProperties: nil)
-                ann.color = color
-                ann.contents = line.string
-                addAnnotation(ann, to: page)
-                added += 1
+        performBatchedAnnotationMutation {
+            var added = 0
+            for line in sel.selectionsByLine() {
+                for page in line.pages {
+                    let bounds = line.bounds(for: page)
+                    let ann = PDFAnnotation(bounds: bounds, forType: type, withProperties: nil)
+                    ann.color = color
+                    ann.contents = line.string
+                    addAnnotation(ann, to: page)
+                    added += 1
+                }
             }
+            return added
         }
-        annotationUndo.endUndoGrouping()
-        if added == 0 { annotationUndo.removeAllActions(withTarget: self) }
         pdfView.clearSelection()
     }
 
@@ -1449,9 +1503,15 @@ final class PDFViewController: NSViewController {
         panel.nameFieldStringValue = url.deletingPathExtension().lastPathComponent + " (annotated).pdf"
         panel.begin { resp in
             guard resp == .OK, let out = panel.url else { return }
-            self.configureAnnotationRendering(in: doc, darkMode: false)
+            let wasDark = XeilPDFPage.isDarkMode(for: doc)
+            // PDFDocument.write(to:) invokes PDFPage.draw(with:to:), so
+            // dark mode must be disabled for this document during export to
+            // avoid burning inverted pages into the output PDF.
+            XeilPDFPage.setDarkMode(false, for: doc)
+            XeilPDFPage.configureAnnotationAppearance(in: doc, darkMode: false)
             defer {
-                self.configureAnnotationRendering(in: doc)
+                XeilPDFPage.setDarkMode(wasDark, for: doc)
+                XeilPDFPage.configureAnnotationAppearance(in: doc, darkMode: wasDark)
             }
             if !doc.write(to: out) {
                 NSAlert.show("Failed to write annotated PDF.")
@@ -1460,48 +1520,8 @@ final class PDFViewController: NSViewController {
     }
 
     func saveSidecar() {
-        guard let url = currentURL, let doc = pdfView.document else { return }
-        store.snapshot(from: doc)
-        store.save(for: url)
+        persistAnnotations()
     }
-
-    @objc func removeHighlightsOnPage() {
-        // Note: PDFAnnotationSubtype.highlight.rawValue is "/Highlight"
-        // (leading slash, PDF wire format), but PDFAnnotation.type
-        // returns "Highlight" (no slash). Normalize by stripping it.
-        let removable: Set<String> = [
-            PDFAnnotationSubtype.highlight,
-            PDFAnnotationSubtype.underline,
-            PDFAnnotationSubtype.strikeOut,
-            PDFAnnotationSubtype.text,
-        ].map { $0.rawValue.hasPrefix("/") ? String($0.rawValue.dropFirst()) : $0.rawValue }
-        .reduce(into: Set<String>()) { $0.insert($1) }
-
-        let pages = pdfView.visiblePages.isEmpty
-            ? [pdfView.currentPage].compactMap { $0 }
-            : pdfView.visiblePages
-        annotationUndo.beginUndoGrouping()
-        var removed = 0
-        for page in pages {
-            // Snapshot so removeAnnotation can't mutate-while-iterating.
-            let snapshot = Array(page.annotations)
-            for ann in snapshot {
-                let t = (ann.type ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-                if removable.contains(t) {
-                    removeAnnotation(ann, from: page)
-                    removed += 1
-                }
-            }
-        }
-        annotationUndo.endUndoGrouping()
-        if removed == 0 { annotationUndo.removeAllActions(withTarget: self) }
-    }
-}
-
-extension PDFViewController: PDFViewDelegate {
-    // Could add link/click intercepts here if we want custom behavior;
-    // PDFView's default goToDestination already pushes to its own
-    // back-stack which goBack()/goForward() consume.
 }
 
 private extension NSAlert {

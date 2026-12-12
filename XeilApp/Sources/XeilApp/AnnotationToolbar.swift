@@ -31,14 +31,16 @@ final class AnnotationToolbar: NSView {
         Tool(symbol: "note.text", tooltip: "Sticky note — click to arm, then click in the page",
              action: #selector(PDFViewController.toolbarStickyNote),
              tint: .systemOrange),
-        Tool(symbol: "eraser", tooltip: "Remove annotations on this page (⇧⌘H)",
-             action: #selector(PDFViewController.removeHighlightsOnPage),
+        Tool(symbol: "eraser", tooltip: "Eraser — click to arm, then click or drag-select annotations",
+             action: #selector(PDFViewController.toolbarEraser),
              tint: .secondaryLabelColor),
     ]
 
     /// Where button clicks go. Set by the host (PDFViewController) so
     /// dispatch is direct and doesn't depend on the responder chain.
-    weak var actionTarget: AnyObject?
+    weak var actionTarget: AnyObject? {
+        didSet { bindActionTarget() }
+    }
 
     /// Symbol name of the currently-armed tool, e.g. "highlighter". The
     /// matching button renders with a colored background ring so the user
@@ -84,7 +86,6 @@ final class AnnotationToolbar: NSView {
         grip.onDrag = { [weak self] origin in self?.onDrag?(origin) }
         grip.onDragEnd = { [weak self] in self?.onDragEnd?() }
         grip.onResetPosition = { [weak self] in self?.onResetPosition?() }
-        grip.toolbar = self
         addSubview(grip)
 
         buttonStack.translatesAutoresizingMaskIntoConstraints = false
@@ -156,23 +157,32 @@ final class AnnotationToolbar: NSView {
         return b
     }
 
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.borderColor = NSColor.separatorColor.withAlphaComponent(0.4).cgColor
+            refreshActiveStyles()
+        }
+        grip.needsDisplay = true
+    }
+
     /// Apply the active-tool background ring.
     private func refreshActiveStyles() {
-        for (symbol, button) in buttonsBySymbol {
-            if symbol == activeToolKey {
-                button.layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.28).cgColor
-                button.layer?.borderWidth = 1
-                button.layer?.borderColor = NSColor.controlAccentColor.withAlphaComponent(0.85).cgColor
-            } else {
-                button.layer?.backgroundColor = NSColor.clear.cgColor
-                button.layer?.borderWidth = 0
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            for (symbol, button) in buttonsBySymbol {
+                if symbol == activeToolKey {
+                    button.layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.28).cgColor
+                    button.layer?.borderWidth = 1
+                    button.layer?.borderColor = NSColor.controlAccentColor.withAlphaComponent(0.85).cgColor
+                } else {
+                    button.layer?.backgroundColor = NSColor.clear.cgColor
+                    button.layer?.borderWidth = 0
+                }
             }
         }
     }
 
-    /// (Re-)apply the actionTarget to every button. Call after setting
-    /// `actionTarget` once the host is ready.
-    func bindActionTarget() {
+    private func bindActionTarget() {
         for v in buttonStack.arrangedSubviews {
             if let b = v as? NSButton { b.target = actionTarget }
         }
@@ -181,16 +191,16 @@ final class AnnotationToolbar: NSView {
 
 // MARK: - Grip drag handle
 
-/// A vertical "grip" stripe rendered with three dots/lines. Clicks and
+/// A vertical "grip" stripe rendered with six dots. Clicks and
 /// drags here move the parent toolbar; the rest of the toolbar's area
 /// is reserved for buttons.
 final class GripHandleView: NSView {
-    weak var toolbar: NSView?
     var onDrag: ((CGPoint) -> Void)?
     var onDragEnd: (() -> Void)?
     var onResetPosition: (() -> Void)?
 
     private var dragMouse: CGPoint = .zero
+    private var isDragging = false
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -227,10 +237,12 @@ final class GripHandleView: NSView {
             onResetPosition?()
             return
         }
+        isDragging = true
         dragMouse = event.locationInWindow
         NSCursor.closedHand.push()
     }
     override func mouseDragged(with event: NSEvent) {
+        guard isDragging else { return }
         let now = event.locationInWindow
         // Window coords: y increases UP. Top-anchor.constant uses
         // top-DOWN measurement, so flip dy. dx is left-right unchanged.
@@ -240,6 +252,8 @@ final class GripHandleView: NSView {
         onDrag?(CGPoint(x: dx, y: dy))
     }
     override func mouseUp(with event: NSEvent) {
+        guard isDragging else { return }
+        isDragging = false
         NSCursor.pop()
         onDragEnd?()
     }

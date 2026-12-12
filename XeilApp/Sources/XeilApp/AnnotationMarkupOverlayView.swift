@@ -36,53 +36,76 @@ final class AnnotationMarkupOverlayView: NSView {
     }
 
     private func observeScrollViewIfNeeded() {
-        if let clip = pdfView?.subviews.compactMap({ $0 as? NSScrollView }).first?.contentView {
-            guard observedClip !== clip else { return }
-            if let observedClip {
-                NotificationCenter.default.removeObserver(
-                    self, name: NSView.boundsDidChangeNotification, object: observedClip)
-            }
-            observedClip = clip
-            clip.postsBoundsChangedNotifications = true
-            NotificationCenter.default.addObserver(
-                self, selector: #selector(refresh),
-                name: NSView.boundsDidChangeNotification, object: clip)
+        if let observedClip, observedClip.window != nil { return }
+        guard let clip = (pdfView?.subviews.first { $0 is NSScrollView } as? NSScrollView)?.contentView else {
+            return
         }
+        if let observedClip {
+            NotificationCenter.default.removeObserver(
+                self, name: NSView.boundsDidChangeNotification, object: observedClip)
+        }
+        observedClip = clip
+        clip.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(refresh),
+            name: NSView.boundsDidChangeNotification, object: clip)
     }
 
     @objc func refresh() {
         observeScrollViewIfNeeded()
-        isHidden = !isDarkMode()
-        needsDisplay = true
+        guard isDarkMode() else {
+            if !isHidden { isHidden = true }
+            return
+        }
+        let hasMarkup = visiblePages().contains { ($0 as? XeilPDFPage)?.hasDarkModeMarkup == true }
+        isHidden = !hasMarkup
+        if hasMarkup {
+            needsDisplay = true
+        }
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    private func visiblePages() -> [PDFPage] {
+        guard let pdfView else { return [] }
+        let visible = pdfView.visiblePages
+        if !visible.isEmpty { return visible }
+        return pdfView.currentPage.map { [$0] } ?? []
+    }
 
     override func draw(_ dirtyRect: NSRect) {
         guard isDarkMode(),
               let pdfView,
               let context = NSGraphicsContext.current?.cgContext else { return }
-        let pages = pdfView.visiblePages.isEmpty
-            ? [pdfView.currentPage].compactMap { $0 }
-            : pdfView.visiblePages
 
-        for page in pages {
-            guard let page = page as? XeilPDFPage else { continue }
+        let displayBox = pdfView.displayBox
+        for page in visiblePages() {
+            guard let page = page as? XeilPDFPage, page.hasDarkModeMarkup else { continue }
+            let pageBounds = page.bounds(for: displayBox)
+            let pageRectInOverlay = convert(pdfView.convert(pageBounds, from: page), from: pdfView)
+            let clippedOverlay = pageRectInOverlay.intersection(dirtyRect)
+            if clippedOverlay.isNull || clippedOverlay.isEmpty { continue }
+
+            // Sample a 1000-pt basis span to avoid amplifying small rounding
+            // errors across large pages or rotated/cropped coordinate spaces.
+            let span: CGFloat = 1000
             let origin = localPoint(CGPoint.zero, from: page, in: pdfView)
-            let xUnit = localPoint(CGPoint(x: 1, y: 0), from: page, in: pdfView)
-            let yUnit = localPoint(CGPoint(x: 0, y: 1), from: page, in: pdfView)
+            let xSpan = localPoint(CGPoint(x: span, y: 0), from: page, in: pdfView)
+            let ySpan = localPoint(CGPoint(x: 0, y: span), from: page, in: pdfView)
             let pageToOverlay = CGAffineTransform(
-                a: xUnit.x - origin.x,
-                b: xUnit.y - origin.y,
-                c: yUnit.x - origin.x,
-                d: yUnit.y - origin.y,
+                a: (xSpan.x - origin.x) / span,
+                b: (xSpan.y - origin.y) / span,
+                c: (ySpan.x - origin.x) / span,
+                d: (ySpan.y - origin.y) / span,
                 tx: origin.x,
                 ty: origin.y
             )
+            let visiblePageRect = pdfView.convert(convert(clippedOverlay, to: pdfView), to: page)
 
             context.saveGState()
+            context.clip(to: pageRectInOverlay)
             context.concatenate(pageToOverlay)
-            page.drawDarkModeAnnotations(to: context)
+            page.drawDarkModeAnnotations(to: context, visiblePageRect: visiblePageRect)
             context.restoreGState()
         }
     }

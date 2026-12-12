@@ -11,9 +11,9 @@ final class OutlineNavSidebar: NSView {
 
     struct Entry {
         let title: String
-        /// Normalized 0…1 position of the section's start within the doc.
-        let position: Double
-        /// PDFKit destination to navigate to.
+        /// 0-based destination page index for O(1) current-section tracking.
+        let pageIndex: Int
+        /// PDFKit outline node to navigate to.
         let outline: PDFOutline
     }
 
@@ -23,10 +23,25 @@ final class OutlineNavSidebar: NSView {
     /// Index of the tick the mouse is currently over (for tooltip).
     private var hoverIndex: Int = -1
 
+    var isDarkMode: Bool = false {
+        didSet { if oldValue != isDarkMode { needsDisplay = true } }
+    }
+
+    override var isHidden: Bool {
+        didSet {
+            if isHidden {
+                hoverIndex = -1
+                hideTooltip()
+            }
+        }
+    }
+
     var onSelectEntry: ((PDFOutline) -> Void)?
 
     // MARK: - Layout constants
-    private let tickInsetX: CGFloat = 5
+    private let dotDiameter: CGFloat = 4
+    private let tickLeadingX: CGFloat = 7
+    private let tickTrailingInset: CGFloat = 3
     private let tickHeight: CGFloat = 2
     /// Vertical pitch between consecutive ticks. Also the height of each
     /// tick's invisible hit-target band, so clicks are forgiving.
@@ -99,20 +114,18 @@ final class OutlineNavSidebar: NSView {
     // MARK: - Drawing
 
     override func draw(_ dirtyRect: NSRect) {
-        let dark = bestEffortDarkBackground()
-        let strokeColor = dark
-            ? NSColor(white: 1.0, alpha: 0.55)
-            : NSColor(white: 0.0, alpha: 0.55)
-
         guard !entries.isEmpty else { return }
 
-        let tickColor = strokeColor
+        let dark = isDarkMode
+        let tickColor = dark
+            ? NSColor(white: 1.0, alpha: 0.55)
+            : NSColor(white: 0.0, alpha: 0.55)
         let dotColor = NSColor.controlAccentColor
-        let tickW = bounds.width - tickInsetX * 2
+        let tickW = max(2, bounds.width - tickLeadingX - tickTrailingInset)
 
-        for (i, _) in entries.enumerated() {
+        for i in 0..<entries.count {
             let cy = tickCenterY(i)
-            let r = NSRect(x: tickInsetX,
+            let r = NSRect(x: tickLeadingX,
                            y: cy - tickHeight / 2,
                            width: tickW,
                            height: tickHeight)
@@ -124,8 +137,8 @@ final class OutlineNavSidebar: NSView {
             NSBezierPath(rect: r).fill()
 
             if active {
-                let d: CGFloat = 4
-                let dr = NSRect(x: -d - 2, y: cy - d / 2, width: d, height: d)
+                let d = dotDiameter
+                let dr = NSRect(x: 1, y: cy - d / 2, width: d, height: d)
                 dotColor.setFill()
                 NSBezierPath(ovalIn: dr).fill()
             }
@@ -232,23 +245,13 @@ final class OutlineNavSidebar: NSView {
         let clampedX = max(8, x)
         let clampedY = max(8, min(parent.bounds.height - h - 8, y))
         tooltipBG.frame = NSRect(x: clampedX, y: clampedY, width: w, height: h)
+        if tooltipBG.superview !== parent {
+            parent.addSubview(tooltipBG, positioned: .above, relativeTo: self)
+        }
         tooltipBG.isHidden = false
-        parent.addSubview(tooltipBG, positioned: .above, relativeTo: self)
     }
 
     private func hideTooltip() {
         tooltipBG.isHidden = true
-    }
-
-    // MARK: - Color helpers
-
-    private func bestEffortDarkBackground() -> Bool {
-        if let bg = window?.backgroundColor?.usingColorSpace(.sRGB) {
-            let lum = 0.299 * bg.redComponent
-                   + 0.587 * bg.greenComponent
-                   + 0.114 * bg.blueComponent
-            return lum < 0.5
-        }
-        return false
     }
 }

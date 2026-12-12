@@ -279,10 +279,10 @@ final class AIGuideService {
         probe.environment = spawnEnvironment()
         let out = Pipe()
         probe.standardOutput = out
-        probe.standardError = Pipe()
+        probe.standardError = FileHandle.nullDevice
         do { try probe.run() } catch { return nil }
-        probe.waitUntilExit()
         let data = out.fileHandleForReading.readDataToEndOfFile()
+        probe.waitUntilExit()
         let path = String(data: data, encoding: .utf8)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         if let path, !path.isEmpty { return path }
@@ -422,7 +422,7 @@ final class AIGuideService {
             raw.append((i + 1, s))
         }
 
-        let cut = endMatterCut(pages: raw, totalPages: doc.pageCount)
+        let cut = endMatterCut(pages: raw)
 
         var result: [PageText] = []
         var used = 0
@@ -449,7 +449,7 @@ final class AIGuideService {
     /// Finds where trailing end-matter begins: the first heading-like end-matter
     /// line at or after `minPage`. Returns its (1-based page, char offset within
     /// that page) so content above it on the same page is kept.
-    static func endMatterCut(pages: [(Int, String)], totalPages: Int) -> (page: Int, offset: Int)? {
+    static func endMatterCut(pages: [(Int, String)]) -> (page: Int, offset: Int)? {
         // References/bibliography never start on the opening pages of real
         // material, so requiring page ≥ 3 avoids false positives (e.g. a forward
         // mention of "references") while still catching short papers whose
@@ -467,6 +467,32 @@ final class AIGuideService {
         return nil
     }
 
+    /// Strips a leading section numbering prefix such as "7 ", "a. ", "vii) "
+    /// without per-line regex compilation.
+    private static func stripLeadingSectionNumber(_ s: Substring) -> Substring {
+        var idx = s.startIndex
+        var count = 0
+        while idx < s.endIndex && count < 4 {
+            let ch = s[idx]
+            let isSectionChar = (ch >= "0" && ch <= "9")
+                || ch == "i" || ch == "v" || ch == "x" || ch == "l" || ch == "c"
+            if !isSectionChar { break }
+            idx = s.index(after: idx)
+            count += 1
+        }
+        guard count > 0, idx < s.endIndex else { return s }
+        let sepStart = idx
+        while idx < s.endIndex {
+            let ch = s[idx]
+            if ch == "." || ch == ")" || ch == " " || ch == "\t" {
+                idx = s.index(after: idx)
+            } else {
+                break
+            }
+        }
+        return idx > sepStart ? s[idx...] : s
+    }
+
     /// Returns the character offset of the first line that is (essentially) just
     /// an end-matter heading, or nil. Conservative: the whole trimmed line must
     /// equal a marker, or be "appendix <short>", so body prose containing the
@@ -477,13 +503,12 @@ final class AIGuideService {
         ns.enumerateSubstrings(in: NSRange(location: 0, length: ns.length),
                                options: [.byLines]) { sub, subRange, _, stop in
             guard let sub else { return }
-            var line = sub.trimmingCharacters(in: .whitespaces).lowercased()
-            // Strip leading section numbering ("7", "a.", "vii)", "1 ").
-            line = line.replacingOccurrences(of: "^[0-9ivxlc]{1,4}[.)\\s]+",
-                                             with: "", options: .regularExpression)
-            // Strip trailing punctuation/spaces.
-            while let last = line.last, ".:) ".contains(last) { line.removeLast() }
-            if markers.contains(line) {
+            let trimmed = sub.trimmingCharacters(in: .whitespaces).lowercased()
+            var line = stripLeadingSectionNumber(trimmed[...])
+            while let last = line.last, last == "." || last == ":" || last == ")" || last == " " {
+                line = line.dropLast()
+            }
+            if markers.contains(String(line)) {
                 offset = subRange.location; stop.pointee = true; return
             }
             if line.hasPrefix("appendix "), line.count <= 14 {   // "appendix a", "appendix b.1"
@@ -616,37 +641,38 @@ final class AIGuideService {
         return guide
     }
 
-    /// Extracts the first balanced JSON object from `raw` and decodes it,
-    /// requiring at least one point. Kept for callers that want a complete guide.
-    static func parseGuide(from raw: String) -> AIGuide? {
-        guard let g = decodeGuide(from: raw), !g.points.isEmpty else { return nil }
-        return g
-    }
-
-    /// Scans for the first top-level `{...}` object, respecting string literals
-    /// and escapes so braces inside strings don't fool the matcher.
+    /// Scans for the first top-level `{...}` object over UTF-8 bytes without
+    /// allocating an intermediate `[Character]` array.
     private static func firstJSONObject(in s: String) -> String? {
-        let chars = Array(s)
-        guard let start = chars.firstIndex(of: "{") else { return nil }
+        let utf8 = s.utf8
+        let openBrace: UInt8 = 0x7B   // {
+        let closeBrace: UInt8 = 0x7D  // }
+        let quote: UInt8 = 0x22       // "
+        let backslash: UInt8 = 0x5C   // \
+
+        guard let start = utf8.firstIndex(of: openBrace) else { return nil }
         var depth = 0
         var inString = false
         var escaped = false
-        var i = start
-        while i < chars.count {
-            let c = chars[i]
+        var idx = start
+        while idx < utf8.endIndex {
+            let byte = utf8[idx]
             if inString {
                 if escaped { escaped = false }
-                else if c == "\\" { escaped = true }
-                else if c == "\"" { inString = false }
+                else if byte == backslash { escaped = true }
+                else if byte == quote { inString = false }
             } else {
-                if c == "\"" { inString = true }
-                else if c == "{" { depth += 1 }
-                else if c == "}" {
+                if byte == quote { inString = true }
+                else if byte == openBrace { depth += 1 }
+                else if byte == closeBrace {
                     depth -= 1
-                    if depth == 0 { return String(chars[start...i]) }
+                    if depth == 0 {
+                        let end = utf8.index(after: idx)
+                        return String(decoding: utf8[start..<end], as: UTF8.self)
+                    }
                 }
             }
-            i += 1
+            idx = utf8.index(after: idx)
         }
         return nil
     }

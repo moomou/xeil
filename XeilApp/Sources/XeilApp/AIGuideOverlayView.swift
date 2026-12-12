@@ -19,6 +19,7 @@ final class AIGuideOverlayView: NSView {
         let importance: AIGuide.Importance
     }
     weak var pdfView: PDFView?
+    private weak var observedClip: NSClipView?
     var isDark: () -> Bool = { false }
     var onClickPoint: ((Int) -> Void)?
 
@@ -45,18 +46,33 @@ final class AIGuideOverlayView: NSView {
         let nc = NotificationCenter.default
         for name in [Notification.Name.PDFViewScaleChanged,
                      .PDFViewPageChanged,
-                     .PDFViewDisplayBoxChanged] {
+                     .PDFViewDisplayBoxChanged,
+                     .PDFViewVisiblePagesChanged] {
             nc.addObserver(self, selector: #selector(refresh), name: name, object: pdfView)
         }
-        // Reposition while scrolling: watch the interior clip view bounds.
-        if let clip = pdfView?.subviews.compactMap({ $0 as? NSScrollView }).first?.contentView {
-            clip.postsBoundsChangedNotifications = true
-            nc.addObserver(self, selector: #selector(refresh),
-                           name: NSView.boundsDidChangeNotification, object: clip)
-        }
+        observeScrollViewIfNeeded()
     }
 
-    @objc private func refresh() { needsDisplay = true }
+    private func observeScrollViewIfNeeded() {
+        if let observedClip, observedClip.window != nil { return }
+        guard let clip = (pdfView?.subviews.first { $0 is NSScrollView } as? NSScrollView)?.contentView else {
+            return
+        }
+        if let observedClip {
+            NotificationCenter.default.removeObserver(
+                self, name: NSView.boundsDidChangeNotification, object: observedClip)
+        }
+        observedClip = clip
+        clip.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(refresh),
+            name: NSView.boundsDidChangeNotification, object: clip)
+    }
+
+    @objc private func refresh() {
+        observeScrollViewIfNeeded()
+        if !items.isEmpty { needsDisplay = true }
+    }
 
     // MARK: Data
 
@@ -79,16 +95,29 @@ final class AIGuideOverlayView: NSView {
 
     // MARK: Drawing
 
+    private func visiblePageSet(in pdfView: PDFView) -> Set<ObjectIdentifier> {
+        let pages = pdfView.visiblePages
+        if !pages.isEmpty {
+            return Set(pages.map(ObjectIdentifier.init))
+        }
+        if let current = pdfView.currentPage {
+            return [ObjectIdentifier(current)]
+        }
+        return []
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         guard let pdfView, !items.isEmpty else { return }
-        let ctx = NSGraphicsContext.current?.cgContext
-        for item in items {
+        let visible = visiblePageSet(in: pdfView)
+        guard !visible.isEmpty else { return }
+        let dark = isDark()
+        for item in items where visible.contains(ObjectIdentifier(item.page)) {
             let active = item.index == activeIndex
-            let (fill, stroke) = colors(for: item.importance, active: active)
+            let (fill, stroke) = colors(for: item.importance, active: active, dark: dark)
             for pageRect in item.rects {
                 let inView = pdfView.convert(pageRect, from: item.page)
                 var r = convert(inView, from: pdfView)
-                if !r.intersects(bounds) { continue }
+                if !r.intersects(dirtyRect) { continue }
                 r = r.insetBy(dx: -2, dy: -1)
                 let path = NSBezierPath(roundedRect: r, xRadius: 3, yRadius: 3)
                 fill.setFill()
@@ -100,17 +129,21 @@ final class AIGuideOverlayView: NSView {
                 }
             }
         }
-        _ = ctx
     }
 
-    private func colors(for importance: AIGuide.Importance, active: Bool) -> (NSColor, NSColor) {
+    private func colors(for importance: AIGuide.Importance, active: Bool, dark: Bool) -> (NSColor, NSColor) {
         let base: NSColor
         switch importance {
         case .key:       base = NSColor.systemOrange
         case .important: base = NSColor.systemYellow
         case .note:      base = NSColor.systemTeal
         }
-        let fillAlpha: CGFloat = active ? 0.42 : 0.22
+        let fillAlpha: CGFloat
+        if dark {
+            fillAlpha = active ? 0.46 : 0.28
+        } else {
+            fillAlpha = active ? 0.42 : 0.22
+        }
         return (base.withAlphaComponent(fillAlpha), base.withAlphaComponent(0.95))
     }
 
@@ -134,8 +167,10 @@ final class AIGuideOverlayView: NSView {
 
     /// Topmost (last-drawn) item whose highlight contains `local`.
     private func boxIndex(atLocalPoint local: NSPoint) -> Int? {
-        guard let pdfView else { return nil }
-        for item in items.reversed() {
+        guard let pdfView, !items.isEmpty else { return nil }
+        let visible = visiblePageSet(in: pdfView)
+        guard !visible.isEmpty else { return nil }
+        for item in items.reversed() where visible.contains(ObjectIdentifier(item.page)) {
             for pageRect in item.rects {
                 let inView = pdfView.convert(pageRect, from: item.page)
                 let r = convert(inView, from: pdfView).insetBy(dx: -2, dy: -1)

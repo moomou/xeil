@@ -1,6 +1,5 @@
 #if XEIL_AI_GUIDE
 import Foundation
-import CryptoKit
 
 // MARK: - AI Guided Reading — data model + on-disk cache
 //
@@ -68,24 +67,9 @@ enum AIGuideCache {
         try? data.write(to: fileURL(sha: sha), options: .atomic)
     }
 
-    /// Streaming SHA-256 of a file's bytes (handles large PDFs without
-    /// loading the whole file into memory).
+    /// Streaming SHA-256 of a file's bytes (shared with AnnotationStore).
     static func fileSHA256(at url: URL) -> String? {
-        guard let stream = InputStream(url: url) else { return nil }
-        stream.open()
-        defer { stream.close() }
-        var hasher = SHA256()
-        let bufSize = 1 << 20
-        var buf = [UInt8](repeating: 0, count: bufSize)
-        while stream.hasBytesAvailable {
-            let n = buf.withUnsafeMutableBufferPointer {
-                stream.read($0.baseAddress!, maxLength: bufSize)
-            }
-            if n < 0 { return nil }
-            if n == 0 { break }
-            hasher.update(data: Data(bytes: buf, count: n))
-        }
-        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        XeilFileHash.sha256(at: url)
     }
 }
 #endif

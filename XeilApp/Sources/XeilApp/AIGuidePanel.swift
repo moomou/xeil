@@ -297,6 +297,20 @@ final class AIGuidePanel: NSView {
 
     func applyAppearance(dark: Bool) {
         appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        updateLayerColors()
+        for card in cards { card.refreshAppearance() }
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateLayerColors()
+    }
+
+    private func updateLayerColors() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            streamBar.layer?.backgroundColor = NSColor.controlBackgroundColor.withAlphaComponent(0.9).cgColor
+            streamBar.layer?.borderColor = NSColor.separatorColor.cgColor
+        }
     }
 
     // MARK: Actions
@@ -417,38 +431,50 @@ final class AIGuideCardView: NSView {
         }
     }
 
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyState()
+    }
+
+    func refreshAppearance() {
+        applyState()
+    }
+
     /// Restyle for the current active state. Selected cards get an accent-tinted
     /// background, a bolder rail, and a larger, higher-contrast explanation with
     /// generous line spacing; idle cards stay compact (quote clipped to one line,
     /// explanation to three) and muted.
     private func applyState() {
-        heading.font = .systemFont(ofSize: isActive ? 14.5 : 13.5, weight: .semibold)
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            heading.font = .systemFont(ofSize: isActive ? 14.5 : 13.5, weight: .semibold)
 
-        // Quote — always in its highlight color; full when active, one line idle.
-        quote.maximumNumberOfLines = isActive ? 0 : 1
-        quote.cell?.truncatesLastVisibleLine = true
-        quote.attributedStringValue = Self.attributed(
-            "“\(point.quote)”",
-            size: isActive ? 12.5 : 11.5,
-            color: accentText, lineSpacing: isActive ? 2 : 0, italic: true)
+            // Quote — always in its highlight color; full when active, one line idle.
+            quote.maximumNumberOfLines = isActive ? 0 : 1
+            quote.cell?.truncatesLastVisibleLine = true
+            quote.attributedStringValue = Self.attributed(
+                "“\(point.quote)”",
+                size: isActive ? 12.5 : 11.5,
+                color: accentText, lineSpacing: isActive ? 2 : 0, italic: true)
 
-        // Explanation — the readable payload when selected; a 3-line teaser idle.
-        explanation.maximumNumberOfLines = isActive ? 0 : 3
-        explanation.cell?.truncatesLastVisibleLine = true
-        explanation.attributedStringValue = Self.attributed(
-            point.explanation,
-            size: isActive ? 14.5 : 12.5,
-            color: isActive ? .labelColor : .secondaryLabelColor,
-            lineSpacing: isActive ? 4 : 1.5)
+            // Explanation — the readable payload when selected; a 3-line teaser idle.
+            explanation.maximumNumberOfLines = isActive ? 0 : 3
+            explanation.cell?.truncatesLastVisibleLine = true
+            explanation.attributedStringValue = Self.attributed(
+                point.explanation,
+                size: isActive ? 14.5 : 12.5,
+                color: isActive ? .labelColor : .secondaryLabelColor,
+                lineSpacing: isActive ? 4 : 1.5)
 
-        colorBarWidth.constant = isActive ? 4 : 3
+            colorBarWidth.constant = isActive ? 4 : 3
 
-        layer?.backgroundColor = (isActive
-            ? accent.withAlphaComponent(0.13)
-            : NSColor.labelColor.withAlphaComponent(0.04)).cgColor
-        layer?.borderColor = (isActive
-            ? accent.withAlphaComponent(0.55)
-            : NSColor.clear).cgColor
+            colorBar.layer?.backgroundColor = accent.cgColor
+            layer?.backgroundColor = (isActive
+                ? accent.withAlphaComponent(0.13)
+                : NSColor.labelColor.withAlphaComponent(0.04)).cgColor
+            layer?.borderColor = (isActive
+                ? accent.withAlphaComponent(0.55)
+                : NSColor.clear).cgColor
+        }
     }
 
     /// A readable, slightly desaturated version of the accent for quote text.

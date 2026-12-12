@@ -58,18 +58,31 @@ final class FindBar: NSView {
         super.init(frame: frameRect)
         translatesAutoresizingMaskIntoConstraints = false
         wantsLayer = true
-        // Solid backstop so the bar is visible even when the underlying
-        // NSVisualEffectView blends fully into a same-colored background
-        // (Xeil's dark mode paints the container near-black).
-        layer?.backgroundColor = NSColor(white: 0.18, alpha: 0.98).cgColor
         layer?.cornerRadius = 8
         layer?.masksToBounds = true
-        layer?.borderColor = NSColor(white: 1, alpha: 0.15).cgColor
         layer?.borderWidth = 1
         buildUI()
+        updateSurfaceColors()
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateSurfaceColors()
+    }
+
+    private func updateSurfaceColors() {
+        let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        // Solid backstop behind the visual-effect blur so the bar stays legible
+        // even when composited over pure-black dark pages or pure-white light pages.
+        layer?.backgroundColor = isDark
+            ? NSColor(white: 0.16, alpha: 0.96).cgColor
+            : NSColor(white: 0.96, alpha: 0.96).cgColor
+        layer?.borderColor = isDark
+            ? NSColor(white: 1, alpha: 0.16).cgColor
+            : NSColor(white: 0, alpha: 0.14).cgColor
+    }
 
     private func buildUI() {
         blur.translatesAutoresizingMaskIntoConstraints = false
@@ -85,8 +98,6 @@ final class FindBar: NSView {
         field.placeholderString = "Find"
         field.bezelStyle = .roundedBezel
         field.focusRingType = .none
-        field.target = self
-        field.action = #selector(fieldChanged)
         field.delegate = self
         field.font = NSFont.systemFont(ofSize: 13)
         field.cell?.sendsActionOnEndEditing = false
@@ -180,10 +191,6 @@ final class FindBar: NSView {
         b.setContentHuggingPriority(.required, for: .horizontal)
         b.widthAnchor.constraint(equalToConstant: 22).isActive = true
         b.heightAnchor.constraint(equalToConstant: 20).isActive = true
-    }
-
-    @objc private func fieldChanged() {
-        onQueryChanged?(field.stringValue)
     }
 
     @objc private func toggleCase() {

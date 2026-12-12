@@ -5,10 +5,26 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 APP_NAME="Xeil"
-APP_VERSION="${XEIL_VERSION:-0.2.1}"
+APP_VERSION="${XEIL_VERSION:-0.2.2}"
 PKG_DIR="$ROOT/XeilApp"
 OUT_DIR="$ROOT/build"
 APP_DIR="$OUT_DIR/$APP_NAME.app"
+
+BUILD_DATE="${XEIL_BUILD_DATE:-$(date -u '+%Y-%m-%d %H:%M UTC')}"
+if [ -n "${XEIL_COMMIT_SHA:-}" ]; then
+    COMMIT_SHA="$XEIL_COMMIT_SHA"
+else
+    COMMIT_SHA="$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+    if [ "$COMMIT_SHA" != "unknown" ]; then
+        if ! git -C "$ROOT" diff --quiet -- "$ROOT" 2>/dev/null || \
+           ! git -C "$ROOT" diff --cached --quiet -- "$ROOT" 2>/dev/null || \
+           [ -n "$(git -C "$ROOT" ls-files --others --exclude-standard -- "$ROOT" 2>/dev/null)" ]; then
+            COMMIT_SHA="${COMMIT_SHA}-dirty"
+        fi
+    fi
+fi
+
+echo "==> metadata: version=$APP_VERSION commit=$COMMIT_SHA built=\"$BUILD_DATE\""
 
 cd "$PKG_DIR"
 SWIFT_BUILD_ARGS=(-c release)
@@ -52,6 +68,8 @@ cat > "$APP_DIR/Contents/Info.plist" <<EOF
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleVersion</key><string>$APP_VERSION</string>
     <key>CFBundleShortVersionString</key><string>$APP_VERSION</string>
+    <key>XeilBuildDate</key><string>$BUILD_DATE</string>
+    <key>XeilCommitSHA</key><string>$COMMIT_SHA</string>
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSPrincipalClass</key><string>NSApplication</string>
